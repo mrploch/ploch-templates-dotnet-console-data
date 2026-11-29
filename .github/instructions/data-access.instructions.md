@@ -502,7 +502,7 @@ public class DbStateStorage(IUnitOfWork unitOfWork) : IStateStorage
 }
 ```
 
-This example is last-writer-wins and assumes one writer at a time. If saves can overlap, two callers inserting the same new name race on the unique index: retry a unique-key violation in a fresh unit of work as in [Upsert Pattern](#upsert-pattern). A concurrency token only catches a write based on a row read *before* another save committed: SQL Server generates one with `[Timestamp]` (`rowversion`), while SQLite does not, so there it is an application-managed `[ConcurrencyCheck]` property you change on every update. Neither orders snapshots: if an older snapshot must never replace a newer state, store the snapshot's own timestamp or sequence number on the row and skip the update when the stored value is newer.
+This example is last-writer-wins and assumes one writer at a time. If saves can overlap, two callers inserting the same new name race on the unique index: retry a unique-key violation in a fresh unit of work as in [Upsert Pattern](#upsert-pattern). A concurrency token only catches an update based on a row read *before* another save committed: SQL Server generates one with `[Timestamp]` (`rowversion`), while SQLite does not, so there it is an application-managed `[ConcurrencyCheck]` property you change on every update. Neither orders snapshots: if an older snapshot must never replace a newer state, store the snapshot's own timestamp or sequence number on the row and skip the update when the stored value is newer.
 
 ## Quick Reference
 
