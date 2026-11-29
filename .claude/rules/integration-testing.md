@@ -8,7 +8,7 @@ paths:
 
 # Integration Testing Standards
 
-Rules for writing and modifying integration tests in the `ploch-data` repository. Applies to any test that inherits from `DataIntegrationTest<TDbContext>` or `GenericRepositoryDataIntegrationTest<TDbContext>` — including tests in the `Ploch.Data.GenericRepository.EFCore.IntegrationTests` project and the `SampleApp` integration tests.
+Rules for writing and modifying integration tests built on the Ploch.Data integration-testing fixtures, in `ploch-data` itself or in an application that uses it. Applies to any test that inherits from `DataIntegrationTest<TDbContext>` or `GenericRepositoryDataIntegrationTest<TDbContext>`. An integration test that does not use those fixtures (a standalone migrations test, say) follows only the `writing-dotnet-tests` rule; `CreateRootDbContext()` and the repository helpers below do not exist there.
 
 ## Golden Rule — Do Not Validate a Feature Using the Feature Itself
 
@@ -76,7 +76,7 @@ public async Task Delete_by_id_should_remove_entity()
 
 ## When Testing a Read Operation
 
-Reading is safer, but the same principle applies in reverse: **seed via the plain `DbContext`**, then exercise the read through the repository. The assertion can use the value returned by the repository call — the repository itself is the code under test, and its return value *is* the observable output.
+Reading is safer, but the same principle applies in reverse: **seed via the plain `DbContext`**, call `DbContext.ChangeTracker.Clear()`, then exercise the read through the repository. Without the clear, a repository sharing that context can return the seeded instances with navigations already populated by fixup, so a missing `Include` still passes. The assertion can use the value returned by the repository call — the repository itself is the code under test, and its return value *is* the observable output.
 
 You may still want to cross-check with `CreateRootDbContext()` to confirm eager-loading actually hit the database (e.g. navigation collections populated with the right counts).
 
@@ -89,8 +89,12 @@ When asserting that a retrieved entity matches an expected one, prefer FluentAss
 ```csharp
 result.Should().BeEquivalentTo(expected, options => options
     .WithoutStrictOrdering()
-    .IgnoringCyclicReferences());
+    .IgnoringCyclicReferences()
+    .Using<DateTimeOffset>(ctx => ctx.Subject.Should().BeCloseTo(ctx.Expectation, TimeSpan.FromMilliseconds(1)))
+    .WhenTypeIs<DateTimeOffset>());
 ```
+
+FluentAssertions 7.2 has no option for treating a `null` collection as equal to an empty one, which `WithEntityEquivalencyOptions` does. Under the 7.2 pin, build the expected object with the same `null`/empty shape the database load produces, or exclude that navigation and assert it separately.
 
 With a licensed FluentAssertions 8:
 

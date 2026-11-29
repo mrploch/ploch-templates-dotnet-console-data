@@ -1,6 +1,6 @@
 ---
 description: "Data access through Ploch.Data generic repositories and IUnitOfWork; DI registration; query patterns"
-applyTo: "**/*.Data*/**/*.cs,**/Data/**/*.cs,**/Data.*/**/*.cs,**/*Repository*.cs,**/*DbContext*.cs,**/UseCases*/**/*.cs"
+applyTo: "**/*.Data*/**/*.cs,**/Data/**/*.cs,**/Data.*/**/*.cs,**/*Repository*.cs,**/*DbContext*.cs,**/UseCases*/**/*.cs,**/Commands/**/*.cs"
 ---
 
 <!-- Installed by ploch-ai-configuration scripts/Install-DotnetAgentPlugins.ps1 from the ploch-dotnet-data plugin. Re-run the script to update; local edits are overwritten. -->
@@ -236,7 +236,7 @@ static bool IsUniqueKeyViolation(DataUpdateException ex) =>
     };
 ```
 
-Where a single atomic statement is acceptable, use the provider's upsert instead (`INSERT ... ON CONFLICT` on SQLite and PostgreSQL, `MERGE` on SQL Server) through raw SQL; it bypasses the repository and auditing, so keep it in a custom repository.
+Where a single atomic statement is acceptable, use the provider's upsert instead (`INSERT ... ON CONFLICT` on SQLite and PostgreSQL, `MERGE` on SQL Server) through raw SQL; it bypasses the repository and auditing, so keep it in a custom repository. `INSERT ... ON CONFLICT` is atomic, but a plain SQL Server `MERGE` is not: two concurrent statements can both take the `WHEN NOT MATCHED` branch for the same absent key, and one fails on the unique index. Write it as `MERGE ... WITH (HOLDLOCK)` (serialisable range lock on the key), or keep the retry above.
 
 ## Reusable Queries (Specification Pattern Not Available)
 
@@ -357,7 +357,7 @@ var lists = unitOfWork.Repository<ICustomListsRepository, List, int>();
 | `DataUpdateConcurrencyException` (derives from `DataUpdateException`) | Optimistic concurrency violation in `CommitAsync()` | Retry or notify user |
 | `DataUpdateException` (derives from `DataAccessException`) | Any other save failure in `CommitAsync()` | Log and return error result |
 
-Catch `DataUpdateConcurrencyException` before `DataUpdateException`. Log the exception and return a fixed public message: `ex.Message` and inner provider messages can reveal schema and constraint names, and `ToMinimalApiResult()` sends `Result` errors to the HTTP client.
+Catch `DataUpdateConcurrencyException` before `DataUpdateException`. Return a fixed public message: `ex.Message` and inner provider messages can reveal schema and constraint names, and `ToMinimalApiResult()` sends `Result` errors to the HTTP client. Handle a unique-key violation on its own and **do not log its exception**: SQL Server's duplicate-key message (2601/2627) and SQLite's quote the conflicting key value, which can be personal data. Log other save failures with the exception for diagnosis.
 
 ```csharp
 try
@@ -368,6 +368,12 @@ catch (DataUpdateConcurrencyException ex)
 {
     logger.LogWarning(ex, "[UpdateProfileUseCase] Profile {ProfileId} was changed by another user", profileId);
     return Result.Conflict("The profile was changed by someone else. Reload it and try again.");
+}
+catch (DataUpdateException ex) when (IsUniqueKeyViolation(ex))
+{
+    // IsUniqueKeyViolation: see Upsert Pattern. No exception object: the provider message quotes the key value.
+    logger.LogWarning("[UpdateProfileUseCase] Profile {ProfileId} conflicts with an existing unique value", profileId);
+    return Result.Conflict("Another profile already uses that value.");
 }
 catch (DataUpdateException ex)
 {
@@ -461,23 +467,25 @@ public class DbStateStorage(IUnitOfWork unitOfWork) : IStateStorage
         // The comparer must match the Name column's collation, because the database matched the rows with it.
         // This example assumes SQL Server's default case-insensitive collation; use StringComparer.Ordinal for a
         // case-sensitive column (SQLite's default BINARY). Otherwise the dictionary misses 'Worker' for 'worker'
-        // and inserts a duplicate.
+        // and inserts a duplicate. SQL Server '=' also ignores trailing spaces ('Worker ' equals 'Worker'), so
+        // the in-memory key trims them too (Key below); SQLite compares trailing spaces, so drop TrimEnd there.
         var nameComparer = StringComparer.OrdinalIgnoreCase;
+        static string Key(string name) => name.TrimEnd();
 
         // One entry per name, the last one winning, so the loop never stages two writes for the same row. An
         // entity staged with AddAsync has no database-generated ID until CommitAsync, so UpdateAsync cannot be
         // used on it.
-        var serviceList = services.GroupBy(s => s.Name, nameComparer).Select(g => g.Last()).ToList();
+        var serviceList = services.GroupBy(s => Key(s.Name), nameComparer).Select(g => g.Last()).ToList();
         var names = serviceList.Select(s => s.Name).ToList();
 
         // One query for all existing rows, not one FindFirstAsync round trip per service. Name has a unique index
         // under that collation, so ToDictionary throwing on a duplicate key means the data is already inconsistent.
         var existingByName = (await repository.GetAllAsync(s => names.Contains(s.Name), cancellationToken: ct))
-            .ToDictionary(s => s.Name, nameComparer);
+            .ToDictionary(s => Key(s.Name), nameComparer);
 
         foreach (var service in serviceList)
         {
-            if (existingByName.TryGetValue(service.Name, out var existing))
+            if (existingByName.TryGetValue(Key(service.Name), out var existing))
             {
                 existing.Status = service.Status;
                 await repository.UpdateAsync(existing, ct);
@@ -492,6 +500,8 @@ public class DbStateStorage(IUnitOfWork unitOfWork) : IStateStorage
     }
 }
 ```
+
+This example is last-writer-wins and assumes one writer at a time. If saves can overlap, an older snapshot can overwrite a newer status, and two callers inserting the same new name race on the unique index. Add a concurrency token (`[Timestamp]` / row version) so a stale save throws `DataUpdateConcurrencyException`, and retry a unique-key violation in a fresh unit of work as in [Upsert Pattern](#upsert-pattern).
 
 ## Quick Reference
 

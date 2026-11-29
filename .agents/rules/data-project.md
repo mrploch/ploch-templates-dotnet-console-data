@@ -174,12 +174,15 @@ builder.HasMany(e => e.Tags)
 // Optional relationship
 builder.HasOne(e => e.Parent)
        .WithMany(e => e.Children)
-       .IsRequired(false);
+       .IsRequired(false)
+       .OnDelete(DeleteBehavior.SetNull);
 
-// Self-referential hierarchy (for entities implementing IHierarchicalParentChildrenComposite)
+// Self-referential hierarchy (for entities implementing IHierarchicalParentChildrenComposite).
+// Restrict, not Cascade or SetNull: SQL Server rejects multiple cascade paths on a self-reference.
 builder.HasOne(e => e.Parent)
        .WithMany(e => e.Children)
-       .IsRequired(false);
+       .IsRequired(false)
+       .OnDelete(DeleteBehavior.Restrict);
 ```
 
 ### TPH Discriminator Pattern

@@ -20,7 +20,7 @@ globs: "**/Directory.Packages.props, **/*.csproj, **/global.json"
 - Read changelog/release notes between current and target versions.
 - Identify breaking changes and their impact.
 - Look for official migration guides and codemods.
-- Check for CLI migration tools (e.g. `npx package-name migrate`).
+- Check for CLI migration tools (e.g. `npx package-name migrate`). Run one only from the package's official publisher, pinned to an exact version (`npx package-name@1.2.3 migrate`), after reading what it changes.
 - Note deprecated APIs and their replacements.
 
 ### Information Sources

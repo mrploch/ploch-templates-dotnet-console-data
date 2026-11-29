@@ -55,7 +55,7 @@ Domain entities in MrPloch projects are **simple POCO types** that implement int
 - Entities are **classes** (not records), unless there is a specific reason for value semantics.
 - Use auto-properties with `{ get; set; }`.
 - Use `= null!` for required reference-type properties (EF Core will populate them).
-- Use `= []` or `= null!` for collection properties.
+- Initialise collection properties with `= []`, never `= null!`: EF Core does not populate a collection on an entity your code creates, so `entity.Children.Add(child)` would throw.
 - Nullable properties (`string?`, `ICollection<T>?`) for optional fields.
 - Mark navigation properties as `virtual` when lazy loading may be used.
 - Use `[Key]`, `[Required]`, `[MaxLength]` from `System.ComponentModel.DataAnnotations` where appropriate — do not rely solely on Fluent API for basic constraints.

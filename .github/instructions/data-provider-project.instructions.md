@@ -155,12 +155,16 @@ If the provider-specific base class does not cover your needs, override `Configu
 ```csharp
 using Microsoft.EntityFrameworkCore;
 using Ploch.Data.EFCore;
+using Ploch.Data.EFCore.SqLite;
 
 namespace Ploch.{Product}.Data.SQLite;
 
 public class {Product}DbContextFactory : BaseDbContextFactory<{Product}DbContext, {Product}DbContextFactory>
 {
-    public {Product}DbContextFactory() : base(options => new {Product}DbContext(options))
+    // Pass the same IDbContextCreationLifecycle as the runtime registration. Use new {Product}DbContext(options)
+    // only when the context has no lifecycle parameter and the runtime registration passes none.
+    public {Product}DbContextFactory()
+        : base(static options => new {Product}DbContext(options, new SqLiteDbContextCreationLifecycle()))
     { }
 
     protected override DbContextOptionsBuilder<{Product}DbContext> ConfigureOptions(
@@ -209,8 +213,16 @@ Every provider project must include these three scripts. Run them from the provi
 Deletes all existing migrations and creates a fresh `Initial` migration. A database created from the old migrations cannot be upgraded from the new set, so use it only while every database built from these migrations is local and disposable. Once any other database (shared, test or production) uses them, add a migration instead (`dotnet ef migrations add <Name>`):
 
 ```powershell
-Remove-Item Migrations -Force -Confirm:$false -Recurse
+# Move the old migrations aside rather than deleting them, so a failed 'migrations add' can put them back.
+$backup = Join-Path ([System.IO.Path]::GetTempPath()) "migrations-$([guid]::NewGuid())"
+if (Test-Path -LiteralPath Migrations) { Move-Item -LiteralPath Migrations -Destination $backup -ErrorAction Stop }
 dotnet ef migrations add Initial
+if ($LASTEXITCODE -ne 0) {
+    if (Test-Path -LiteralPath Migrations) { Remove-Item -LiteralPath Migrations -Recurse -Force -ErrorAction Stop }
+    if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination Migrations -ErrorAction Stop }
+    throw '[recreate-migrations] dotnet ef migrations add failed; the previous migrations were restored.'
+}
+if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction Stop }
 ```
 
 ### `update-database.ps1`
@@ -227,11 +239,11 @@ Deletes the local database file (SQLite) or database (SQL Server), recreates mig
 
 #### SQLite variant:
 
-Delete only the file named in the design-time connection string, with its `-shm`/`-wal` companions. A `*.db` wildcard would also delete unrelated databases in the folder:
+Delete only the file named in the design-time connection string, with its `-shm`/`-wal` (WAL mode) and `-journal` (rollback-journal mode) companions. A `*.db` wildcard would also delete unrelated databases in the folder:
 
 ```powershell
 $database = '{product}.db'   # exactly as in the design-time connection string: file names are case-sensitive on Linux and macOS
-foreach ($file in $database, "$database-shm", "$database-wal") {
+foreach ($file in $database, "$database-shm", "$database-wal", "$database-journal") {
     # A missing file is fine; a file that cannot be deleted (locked by a running app) stops the reset.
     if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force -ErrorAction Stop }
 }
@@ -260,6 +272,8 @@ if ($LASTEXITCODE -ne 0) { throw '[reset] recreate-migrations.ps1 failed; the da
 if ($LASTEXITCODE -ne 0) { throw '[reset] update-database.ps1 failed.' }
 ```
 
+`dotnet ef` resolves the target from the design-time configuration on every call, so the dry run and the drop each read it again. On EF Core 11 or later, read the connection string once, show it, and pass that same value to both calls with `--connection "$connection"`, so the database you confirmed is the one dropped. EF Core 10 has no `--connection` on `database drop`: do not edit the design-time configuration while the prompt is open.
+
 ## .gitignore
 
 Each provider project should include a `.gitignore` that excludes local database files:
@@ -270,6 +284,7 @@ Each provider project should include a `.gitignore` that excludes local database
 *.db
 *.db-shm
 *.db-wal
+*.db-journal
 ```
 
 ### SQL Server

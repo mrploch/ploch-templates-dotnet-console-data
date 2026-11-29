@@ -10,7 +10,7 @@ globs: "**/*.cs"
 
 Naming rules for **identifiers inside code** — types, members, parameters, locals. For **project, assembly, namespace, and package** names, see [`project-naming.md`](./project-naming.md); the two rules do not overlap.
 
-The workspace is primarily C#, so C# rules come first and are the default. Language-specific sections at the end cover the exceptions.
+This rule covers C# only: it is installed into .NET repositories and loads for `*.cs` files. Naming in other languages (PowerShell, TypeScript, SQL) follows that language's own conventions and the repository's linters.
 
 ---
 
@@ -27,15 +27,18 @@ C# casing is **not a matter of taste**; it is fixed by the [.NET Framework Desig
 | Public / protected field (rare — prefer a property) | PascalCase | `Empty` |
 | Private field | `_camelCase` | `_profileRepository` |
 | `const` (any accessibility), public / protected `static readonly` | PascalCase — **never** `SCREAMING_CASE` | `DefaultTimeout` |
-| Private `static` / `static readonly` field | `_camelCase`, like other private fields | `_defaultTimeout` |
+| Private `static` field (mutable) | `_camelCase`, like other private fields | `_instanceCount` |
+| Private `static readonly` field | PascalCase, like a constant | `DefaultTimeout` |
 | Parameter, local variable | camelCase | `cancellationToken` |
 | Generic type parameter | PascalCase, `T` prefix | `TEntity`, `TId` |
 | Enum member | PascalCase | `DeleteBehavior.Cascade` |
 | Local function | PascalCase | `static bool IsMatch(...)` |
 
+**The repository's `.editorconfig` wins.** The table matches the `.editorconfig` naming rules shipped by the MrPloch templates. Where a repository's `.editorconfig` says otherwise, follow the `.editorconfig`: it is what the build enforces.
+
 **Never use camelCase for a method or property in C#.** `shouldLogUserOutAfterTransfer` is a JavaScript identifier; the C# form is `ShouldLogUserOutAfterTransfer`.
 
-**Async methods end with `Async`** when they return `Task`, `Task<T>`, `ValueTask` or `ValueTask<T>` — `GetByIdAsync`, `CommitAsync` — matching the repository interfaces in `Ploch.Data.GenericRepository`. The suffix is omitted only where an existing contract fixes the name — overriding or implementing a member whose base or interface name has no suffix. An override of `ExecuteAsync` keeps the suffix, because the base member already has it. ASP.NET Core controller actions may keep the suffix too: MVC strips `Async` from action names by default.
+**Async methods end with `Async`** when they return `Task`, `Task<T>`, `ValueTask` or `ValueTask<T>` — `GetByIdAsync`, `CommitAsync` — matching the repository interfaces in `Ploch.Data.GenericRepository`. The suffix is omitted only where an existing contract fixes the name — overriding or implementing a member whose base or interface name has no suffix. An override of `ExecuteAsync` keeps the suffix, because the base member already has it. ASP.NET Core controller actions may keep the suffix too: MVC strips `Async` from action names by default. Two further exceptions: an `async Task Main` entry point keeps the name `Main` (the compiler only recognises that name), and test methods follow the test naming below, not the `Async` suffix.
 
 ---
 
@@ -54,18 +57,24 @@ These rules apply regardless of casing, and they are where most real naming defe
 
 ### Names that collide
 
-The same shadowing trap that governs namespace segments applies to type names: do not name a type after a BCL type it will sit alongside — `Task`, `File`, `Path`, `Type`, `Timer`, `Action`, `Event`, `Stream`, `Version`, `Index`, `Range`. Qualify with the domain instead (`WorkItem`, `TrackedFile`, `AuditEvent`). See [`project-naming.md`](./project-naming.md#names-that-collide) for the full list and the entity-naming table.
+The same shadowing trap that governs namespace segments applies to type names: do not name a type after a BCL type it will sit alongside. The namespace-segment list is in the `project-naming` rule.
+
+**Entity type names.** A `.Model` project is where BCL collisions bite hardest, because domain nouns and framework type names overlap. An entity must not be named `Task`, `File`, `Path`, `Type`, `Action`, `Event`, `Attribute`, `Delegate`, `Object`, `Stream`, `Timer`, `Comparer`, `Index`, `Range`, `Environment`, or `Version`.
+
+Qualify with the domain instead — the guidelines' own advice ("qualify the generic type names") applied to entities:
+
+| Ambiguous | Qualified |
+|---|---|
+| `Task` | `WorkItem`, `ScheduledTask` |
+| `File` | `TrackedFile`, `SourceFile` |
+| `Event` | `AuditEvent`, `CalendarEvent` |
+| `Type` | `ProfileType`, `DocumentKind` |
+| `Version` | `ConfigVersion`, `ReleaseVersion` |
+
+Also avoid the guidelines' named-and-shamed generics — `Element`, `Node`, `Log`, `Message`, `Item`, `Entry`, `Record`, `Value` — unqualified. `ConfigEntry` beats `Entry`.
 
 ---
 
 ## Test Naming
 
 Test class and method naming is governed by [`writing-dotnet-tests.md`](./writing-dotnet-tests.md) and deliberately **breaks** the PascalCase method rule above: test methods use `<Member>_should_<expected_behaviour>[_when_<condition>]` in snake case, because the method name is a sentence read in a test report, not an API surface. Real names (types, members, enum values, parameters) keep their declared casing, and every other word is lower case: `Now_should_throw_ArgumentNullException_when_timeProvider_is_null`. That exception is confined to test projects.
-
----
-
-## Other Languages
-
-- **PowerShell** (`scripts/`, setup and provisioning scripts): `Verb-Noun` for functions, using an [approved verb](https://learn.microsoft.com/powershell/scripting/developer/cmdlet/approved-verbs-for-windows-powershell-commands) (`Install-SessionEndHook`, `Get-ProjectConfig`); PascalCase for parameters (`-WhatIf`, `-ConfigPath`); camelCase for local variables.
-- **JavaScript / TypeScript** (`ploch-ai-site` and any web tooling): camelCase for functions, methods, properties and variables; PascalCase for classes, types and components; `SCREAMING_SNAKE_CASE` for module-level constants. The verb-first and boolean-prefix rules above still apply — they are about word choice, not casing.
-- **SQL / EF Core column names:** follow whatever the entity configuration establishes for the repo; do not introduce a second convention.

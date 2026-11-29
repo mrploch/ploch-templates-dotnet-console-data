@@ -1,7 +1,7 @@
 ---
 trigger: glob
 description: "Repository layout: src/tests/samples, Directory.Build/Packages.props hierarchy, Data vs Data.Provider projects"
-globs: "**/*.csproj, **/*.slnx, **/*.sln, **/Directory.*.props, **/Directory.*.targets"
+globs: "**/*.csproj, **/*.slnx, **/*.sln, **/Directory.*.props, **/Directory.*.targets, **/src/**/README.md, **/src/**/CLAUDE.md, **/tests/**/README.md, **/tests/**/CLAUDE.md"
 ---
 
 <!-- Installed by ploch-ai-configuration scripts/Install-DotnetAgentPlugins.ps1 from the ploch-dotnet-core plugin. Re-run the script to update; local edits are overwritten. -->
@@ -64,6 +64,8 @@ src/
     Ploch.{Product}.{ShortName}.csproj
     *.cs
 ```
+
+This is the application-repository form. In a library-family repository the directory already carries the product (`src/Common.Serialization/`), so the project is `Ploch.{DirectoryName}.csproj` (`Ploch.Common.Serialization.csproj`), never `Ploch.Common.Common.Serialization.csproj`.
 
 In a multi-product repository the `{Area}` segment is its own directory level, not part of the leaf directory name: `src/ConfigTracker/Model/Ploch.AI.ConfigTracker.Model.csproj`, never `src/ConfigTracker.Model/`. See the project-naming rule.
 
@@ -150,7 +152,10 @@ An application consumes the MrPloch libraries as **NuGet packages** from nuget.o
 ```
 
 Keep the build configuration (`Directory.Build.props`, `Directory.Packages.props`, test package
-versions) inside the repository rather than importing it from another checkout.
+versions) inside the repository rather than importing it from another checkout. The exception is a
+library-family repository (`ploch-common`, `ploch-data`, `ploch-commandline`) that already imports
+shared props from the sibling `mrploch-development` checkout: keep those imports and the overrides it
+keeps locally; do not inline, move or remove them.
 
 ## GitHub Configuration
 

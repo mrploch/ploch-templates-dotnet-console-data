@@ -39,7 +39,7 @@ The project file name is the single source of truth. In an SDK-style project the
 | `RootNamespace` | project file name | `namespace Ploch.GroupMatters.Data.SQLite;` |
 | `PackageId` | `AssemblyName` | `Ploch.GroupMatters.Data.SQLite` |
 
-**Never set `AssemblyName`, `RootNamespace`, or `PackageId` by hand.** Overriding any one of them breaks the chain and lets the four names drift apart — which is how a project ends up shipping a package whose ID does not match the namespace consumers must `using`. Get the file name right instead.
+**Never set `AssemblyName`, `RootNamespace`, or `PackageId` by hand.** Overriding any one of them breaks the chain and lets the four names drift apart — which is how a project ends up shipping a package whose ID does not match the namespace consumers must `using`. Get the file name right instead. The one exception is an existing project whose published namespace deliberately differs from its file name and must not change for consumers: keep its `RootNamespace` override and put an XML comment beside it in the `.csproj` saying why.
 
 The **directory** is the only name that differs. In an application repo it is the project name **with the `Ploch.{Product}.` prefix stripped**. In a library-family repo only **`Ploch.`** is stripped, matching [`project-structure.md`](./project-structure.md) — see [Library Families](#library-families).
 
@@ -49,7 +49,7 @@ src/Data.SQLite/Ploch.GroupMatters.Data.SQLite.csproj  →  namespace Ploch.Grou
 src/UI.Web/Ploch.GroupMatters.UI.Web.csproj            →  namespace Ploch.GroupMatters.UI.Web;
 ```
 
-**A rename is never just a file rename.** Renaming the project file changes its assembly name, package ID and default `RootNamespace`, but `RootNamespace` only applies to new files: the `namespace` declarations already in the source keep the old name. Change those declarations yourself, then every `using` and fully qualified reference that consumes them. Budget for that before starting.
+**A rename is never just a file rename.** Renaming the project file changes its assembly name, package ID and default `RootNamespace`, but `RootNamespace` only applies to new files: the `namespace` declarations already in the source keep the old name. Change those declarations yourself, then every `using` and fully qualified reference that consumes them. `RootNamespace` also names embedded resources (`.resx` manifest names), so a changed default can break `ResourceManager` lookups even where no `namespace` declaration changed: check them, or keep the old value with an explicit `LogicalName`. Budget for that before starting.
 
 In multi-product repos the `{Area}` segment becomes a directory level, not part of the leaf directory name:
 
@@ -97,7 +97,7 @@ src/Model/Ploch.GroupMatters.Model.csproj
 namespace Ploch.GroupMatters.Model;
 ```
 
-This project contains the POCO entities described in [`domain-model.md`](./domain-model.md) — types implementing `IHasId<TId>`, `INamed`, `IHasAuditProperties`, and the `Category<>`/`Tag<>` base types from `Ploch.Data.Model`. It holds **no** behaviour, no EF Core dependency, and no data-access code.
+This project contains the POCO entities described in the `domain-model` rule (installed with the `ploch-dotnet-data` plugin) — types implementing `IHasId<TId>`, `INamed`, `IHasAuditProperties`, and the `Category<>`/`Tag<>` base types from `Ploch.Data.Model`. It holds **no** behaviour, no EF Core dependency, and no data-access code.
 
 ### Why singular `Model`, not `Models`
 
@@ -126,7 +126,7 @@ If a product has rich domain services, invariants, or aggregates that do not bel
 | `ploch-tools-systemprofiles` | `Ploch.Tools.SystemProfiles.Domain.Db` | fold into `.Model` (or `.Data` if EF-coupled) |
 | `ploch-ai-tools` | `Ploch.AI.KnowledgeBase.DomainModel` | `Ploch.AI.KnowledgeBase.Model` |
 
-Migrate opportunistically — when a repo is already being worked on, not as a big-bang sweep. Each migration is its own Linear issue, branch, and PR per the `traceability` rule. **New projects have no grace period: they use `.Model` from the first commit.**
+Migrate opportunistically — when a repo is already being worked on, not as a big-bang sweep. Each migration is its own Linear issue, branch, and PR. **New projects have no grace period: they use `.Model` from the first commit.**
 
 ---
 
@@ -145,8 +145,8 @@ This is a **closed set**. A project whose layer segment is not in this table nee
 
 | Layer | Project | Contains |
 |---|---|---|
-| `.Data` | `Ploch.{Product}.Data` | `DbContext`, `IEntityTypeConfiguration<>` classes, DI registration. See [`data-project.md`](./data-project.md). |
-| `.Data.SQLite` | `Ploch.{Product}.Data.SQLite` | SQLite design-time factory, migrations, connection config. See [`data-provider-project.md`](./data-provider-project.md). |
+| `.Data` | `Ploch.{Product}.Data` | `DbContext`, `IEntityTypeConfiguration<>` classes, DI registration. See the `data-project` rule (`ploch-dotnet-data`). |
+| `.Data.SQLite` | `Ploch.{Product}.Data.SQLite` | SQLite design-time factory, migrations, connection config. See the `data-provider-project` rule (`ploch-dotnet-data`). |
 | `.Data.SqlServer` | `Ploch.{Product}.Data.SqlServer` | SQL Server equivalent. |
 | `.Data.Repositories` | `Ploch.{Product}.Data.Repositories` | Custom repositories extending `ReadWriteRepositoryAsync<,>`. **Only** when they cannot live in `.Data`. |
 
@@ -238,7 +238,7 @@ Ploch.{Product}.Api.{Protocol|Role}
 Rules:
 
 - **An API is not UI.** An API host never sits under `.UI.`, and a UI host never sits under `.Api.`. A product that serves both gets one project in each group.
-- **Hosts are never referenced; only `.Api.Contracts` and `.Api.Client` are.** Hosts are endpoints, not libraries — no production project references `Api.WebApi`. The one exception is a test project that hosts the app in memory through `WebApplicationFactory<Program>`, which must reference the host. Consumers reference `.Api.Client` (which itself references `.Api.Contracts`) or `.Api.Contracts` directly. If a type is needed by both the host and a consumer, it belongs in `.Api.Contracts`.
+- **Hosts are never referenced; only `.Api.Contracts` and `.Api.Client` are.** Hosts are endpoints, not libraries — no production project references `Api.WebApi`. The one exception is a test project that hosts the app in memory through `WebApplicationFactory<Program>`, which must reference the host, and a .NET Aspire AppHost, which references the hosts it orchestrates (`AddProject<Projects.…>`). Consumers reference `.Api.Client` (which itself references `.Api.Contracts`) or `.Api.Contracts` directly. If a type is needed by both the host and a consumer, it belongs in `.Api.Contracts`.
 - **Clients for *other people's* APIs are not `.Api.*`.** A client consuming a third-party service is `.Infrastructure.{ServiceName}` — `.Api.Client` means "client for **our** API".
 
 ### Other Hosts
@@ -309,7 +309,7 @@ samples/SampleApp/tests/IntegrationTests/Ploch.Data.SampleApp.IntegrationTests.c
 
 A sample app follows every naming rule in this file — it is the executable documentation of the conventions, so a mis-named sample teaches the wrong thing. When a repo hosts several samples, the segment after the library name is the sample's own name: `Ploch.Data.OrdersSample.Model`.
 
-Sample projects must reference published NuGet packages by default, never a plain `ProjectReference` — see the `sample-apps` rule. An opt-in switch that swaps in project references for source validation (for example `-p:UsePlochProjectReferences=true`) is allowed, provided the default build uses packages.
+A sample must consume the library it demonstrates as published NuGet packages by default, never through a plain `ProjectReference` to that library's source. References between the sample's own projects (`UI.ConsoleApp` → `Data` → `Model`) are ordinary `ProjectReference`s. An opt-in switch that swaps in project references for source validation (for example `-p:UsePlochProjectReferences=true`) is allowed, provided the default build uses packages.
 
 ---
 
@@ -333,19 +333,7 @@ This is the concrete reason the canonical names are `UI.ConsoleApp` (not `UI.Con
 
 ### Entity type names in `.Model`
 
-A `.Model` project is where BCL collisions bite hardest, because domain nouns and framework type names overlap. An entity must not be named `Task`, `File`, `Path`, `Type`, `Action`, `Event`, `Attribute`, `Delegate`, `Object`, `Stream`, `Timer`, `Comparer`, `Index`, `Range`, `Environment`, or `Version`.
-
-Qualify with the domain instead — the guidelines' own advice ("qualify the generic type names") applied to entities:
-
-| Ambiguous | Qualified |
-|---|---|
-| `Task` | `WorkItem`, `ScheduledTask` |
-| `File` | `TrackedFile`, `SourceFile` |
-| `Event` | `AuditEvent`, `CalendarEvent` |
-| `Type` | `ProfileType`, `DocumentKind` |
-| `Version` | `ConfigVersion`, `ReleaseVersion` |
-
-Also avoid the guidelines' named-and-shamed generics — `Element`, `Node`, `Log`, `Message`, `Item`, `Entry`, `Record`, `Value` — unqualified. `ConfigEntry` beats `Entry`.
+The entity-name restrictions (BCL collisions such as `Task`, `File` and `Event`, and unqualified generics such as `Item` and `Entry`) are in the `naming` rule, which loads for every `.cs` file.
 
 ---
 

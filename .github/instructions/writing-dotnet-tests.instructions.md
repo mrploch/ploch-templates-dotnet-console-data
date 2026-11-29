@@ -12,7 +12,7 @@ Contains rules that should be used, when testing a .NET code.
 ## Frameworks and Libraries
 
 - The tests for the `.NET` code should be written using the `xUnit` framework
-- The `xUnit` version to use is `v3` ([xUnit v3 docs](https://xunit.net/docs/getting-started/v3/getting-started))
+- Use the `xunit.v3` packages ([xUnit v3 docs](https://xunit.net/docs/getting-started/v3/getting-started)), at the version the repository pins centrally (a 4.x version of `xunit.v3` is still this package line); never the legacy `xunit` v2 package
 - Use [FluentAssertions library](https://fluentassertions.com/)
 - Use the [AutoFixture library](https://github.com/AutoFixture/AutoFixture)
 

@@ -12,9 +12,9 @@ applyTo: "**/*.cs"
 - Remove unused code.
 - Minimise state; derive values when possible.
 - Handle all possibilities; don't assume optionality.
-- Error handling: fail fast on unrecoverable errors; no silent failures. Always log. For user-initiated actions, show user feedback.
+- Error handling: fail fast on unrecoverable errors; no silent failures. Applications log at the boundary where an error is handled; reusable libraries propagate errors (throw or return them) and do not add a logging dependency just to report them. For user-initiated actions, show user feedback.
 - Comments: explain "why" for non-obvious logic.
-- Logging: Use appropriate levels - error for unrecoverable failures, warn for recoverable issues with fallbacks, info for important state changes, debug for logic flow (not spammy). Include context in messages. Format: `[ModuleName] Message`.
+- Logging: Use appropriate levels - error for unrecoverable failures, warn for recoverable issues with fallbacks, info for important state changes, debug for logic flow (not spammy). Include context in messages. Format: `[ModuleName] Message`. Never log secrets, tokens, connection strings or personal data, whether in the message, a structured property or the exception text (provider exceptions can quote key values); show users a sanitised message, not the raw exception.
 - Maintain backward compatibility for stored state; implement migrations when required.
 - Clean up local data on logout.
 - Avoid nested ternaries.
