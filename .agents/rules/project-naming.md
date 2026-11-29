@@ -238,7 +238,7 @@ Ploch.{Product}.Api.{Protocol|Role}
 Rules:
 
 - **An API is not UI.** An API host never sits under `.UI.`, and a UI host never sits under `.Api.`. A product that serves both gets one project in each group.
-- **Hosts are never referenced; only `.Api.Contracts` and `.Api.Client` are.** Hosts are endpoints, not libraries — no production project references `Api.WebApi`. The one exception is a test project that hosts the app in memory through `WebApplicationFactory<Program>`, which must reference the host, and a .NET Aspire AppHost, which references the hosts it orchestrates (`AddProject<Projects.…>`). Consumers reference `.Api.Client` (which itself references `.Api.Contracts`) or `.Api.Contracts` directly. If a type is needed by both the host and a consumer, it belongs in `.Api.Contracts`.
+- **Hosts are never referenced; only `.Api.Contracts`, `.Api.Client` and `.Api.Shared` are.** A host may reference `.Api.Shared` for the cross-protocol filters and handlers it holds. Hosts are endpoints, not libraries — no production project references `Api.WebApi`. The one exception is a test project that hosts the app in memory through `WebApplicationFactory<Program>`, which must reference the host, and a .NET Aspire AppHost, which references the hosts it orchestrates (`AddProject<Projects.…>`). Consumers reference `.Api.Client` (which itself references `.Api.Contracts`) or `.Api.Contracts` directly. If a type is needed by both the host and a consumer, it belongs in `.Api.Contracts`.
 - **Clients for *other people's* APIs are not `.Api.*`.** A client consuming a third-party service is `.Infrastructure.{ServiceName}` — `.Api.Client` means "client for **our** API".
 
 ### Other Hosts

@@ -8,7 +8,7 @@ paths:
 
 # Integration Testing Standards
 
-Rules for writing and modifying integration tests built on the Ploch.Data integration-testing fixtures, in `ploch-data` itself or in an application that uses it. Applies to any test that inherits from `DataIntegrationTest<TDbContext>` or `GenericRepositoryDataIntegrationTest<TDbContext>`. An integration test that does not use those fixtures (a standalone migrations test, say) follows only the `writing-dotnet-tests` rule; `CreateRootDbContext()` and the repository helpers below do not exist there.
+Rules for writing and modifying integration tests built on the `Ploch.Data` integration-testing fixtures, in `ploch-data` itself or in an application that uses it. Applies to any test that inherits from `DataIntegrationTest<TDbContext>` or `GenericRepositoryDataIntegrationTest<TDbContext>`. An integration test that does not use those fixtures (a standalone migrations test, say) follows only the `writing-dotnet-tests` rule; `CreateRootDbContext()` and the repository helpers below do not exist there.
 
 ## Golden Rule — Do Not Validate a Feature Using the Feature Itself
 

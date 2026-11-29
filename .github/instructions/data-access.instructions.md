@@ -468,9 +468,10 @@ public class DbStateStorage(IUnitOfWork unitOfWork) : IStateStorage
         // This example assumes SQL Server's default case-insensitive collation; use StringComparer.Ordinal for a
         // case-sensitive column (SQLite's default BINARY). Otherwise the dictionary misses 'Worker' for 'worker'
         // and inserts a duplicate. SQL Server '=' also ignores trailing spaces ('Worker ' equals 'Worker'), so
-        // the in-memory key trims them too (Key below); SQLite compares trailing spaces, so drop TrimEnd there.
+        // the in-memory key trims them too (Key below). Trim only ' ': SQL Server pads with spaces, so 'Worker\t'
+        // is still a different name. SQLite compares trailing spaces, so drop the trim there.
         var nameComparer = StringComparer.OrdinalIgnoreCase;
-        static string Key(string name) => name.TrimEnd();
+        static string Key(string name) => name.TrimEnd(' ');
 
         // One entry per name, the last one winning, so the loop never stages two writes for the same row. An
         // entity staged with AddAsync has no database-generated ID until CommitAsync, so UpdateAsync cannot be
@@ -501,7 +502,7 @@ public class DbStateStorage(IUnitOfWork unitOfWork) : IStateStorage
 }
 ```
 
-This example is last-writer-wins and assumes one writer at a time. If saves can overlap, an older snapshot can overwrite a newer status, and two callers inserting the same new name race on the unique index. Add a concurrency token (`[Timestamp]` / row version) so a stale save throws `DataUpdateConcurrencyException`, and retry a unique-key violation in a fresh unit of work as in [Upsert Pattern](#upsert-pattern).
+This example is last-writer-wins and assumes one writer at a time. If saves can overlap, two callers inserting the same new name race on the unique index: retry a unique-key violation in a fresh unit of work as in [Upsert Pattern](#upsert-pattern). A concurrency token only catches a write based on a row read *before* another save committed: SQL Server generates one with `[Timestamp]` (`rowversion`), while SQLite does not, so there it is an application-managed `[ConcurrencyCheck]` property you change on every update. Neither orders snapshots: if an older snapshot must never replace a newer state, store the snapshot's own timestamp or sequence number on the row and skip the update when the stored value is newer.
 
 ## Quick Reference
 

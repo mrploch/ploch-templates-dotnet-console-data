@@ -214,16 +214,23 @@ Every provider project must include these three scripts. Run them from the provi
 Deletes all existing migrations and creates a fresh `Initial` migration. A database created from the old migrations cannot be upgraded from the new set, so use it only while every database built from these migrations is local and disposable. Once any other database (shared, test or production) uses them, add a migration instead (`dotnet ef migrations add <Name>`):
 
 ```powershell
-# Move the old migrations aside rather than deleting them, so a failed 'migrations add' can put them back.
-$backup = Join-Path ([System.IO.Path]::GetTempPath()) "migrations-$([guid]::NewGuid())"
-if (Test-Path -LiteralPath Migrations) { Move-Item -LiteralPath Migrations -Destination $backup -ErrorAction Stop }
-dotnet ef migrations add Initial
-if ($LASTEXITCODE -ne 0) {
-    if (Test-Path -LiteralPath Migrations) { Remove-Item -LiteralPath Migrations -Recurse -Force -ErrorAction Stop }
-    if (Test-Path -LiteralPath $backup) { Move-Item -LiteralPath $backup -Destination Migrations -ErrorAction Stop }
-    throw '[recreate-migrations] dotnet ef migrations add failed; the previous migrations were restored.'
+$ErrorActionPreference = 'Stop'
+# Move the old migrations aside rather than deleting them, so a failed 'migrations add' can put them back. The
+# backup sits beside the project (same drive, so Move-Item works; outside the project, so it is not compiled).
+$backup = Join-Path (Split-Path -Parent $PWD.Path) ".migrations-backup-$([guid]::NewGuid().ToString('N'))"
+$hadMigrations = Test-Path -LiteralPath Migrations
+if ($hadMigrations) { Move-Item -LiteralPath Migrations -Destination $backup }
+try {
+    dotnet ef migrations add Initial
+    if ($LASTEXITCODE -ne 0) { throw "dotnet ef migrations add failed (exit code $LASTEXITCODE)." }
 }
-if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction Stop }
+catch {
+    # Also reached when dotnet cannot start at all, so the old set is restored in every failure case.
+    if (Test-Path -LiteralPath Migrations) { Remove-Item -LiteralPath Migrations -Recurse -Force }
+    if ($hadMigrations) { Move-Item -LiteralPath $backup -Destination Migrations }
+    throw "[recreate-migrations] $($_.Exception.Message) The previous migrations were restored."
+}
+if ($hadMigrations) { Remove-Item -LiteralPath $backup -Recurse -Force }
 ```
 
 ### `update-database.ps1`
@@ -273,7 +280,7 @@ if ($LASTEXITCODE -ne 0) { throw '[reset] recreate-migrations.ps1 failed; the da
 if ($LASTEXITCODE -ne 0) { throw '[reset] update-database.ps1 failed.' }
 ```
 
-`dotnet ef` resolves the target from the design-time configuration on every call, so the dry run and the drop each read it again. On EF Core 11 or later, read the connection string once, show it, and pass that same value to both calls with `--connection "$connection"`, so the database you confirmed is the one dropped. EF Core 10 has no `--connection` on `database drop`: do not edit the design-time configuration while the prompt is open.
+`dotnet ef` resolves the target from the design-time configuration on every call, so the dry run and the drop each read it again. On EF Core 11 or later, read the connection string once and pass that same value with `--connection "$connection"` to the dry run, the drop and `dotnet ef database update`, so the database you confirmed is the one dropped and recreated. Show only the server and database names, which the dry run prints; never echo the connection string, which can hold a password. EF Core 10 has no `--connection` on `database drop`: do not edit the design-time configuration while the prompt is open.
 
 ## .gitignore
 
