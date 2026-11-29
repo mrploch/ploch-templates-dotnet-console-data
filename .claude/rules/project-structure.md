@@ -22,7 +22,7 @@ This rule governs **where projects live**. For **what they are called** — the 
 
 Every repository follows this structure:
 
-```
+```text
 <repo-root>/
   src/                          # All source projects
   tests/                        # All test projects
@@ -61,7 +61,7 @@ Every repository follows this structure:
 
 Source projects live in `src/` with a directory name that is the short project name: application repositories strip `Ploch.{Product}.`, library-family repositories strip only `Ploch.` (see Naming Convention below):
 
-```
+```text
 src/
   {ShortName}/
     Ploch.{Product}.{ShortName}.csproj
@@ -70,7 +70,7 @@ src/
 
 In a multi-product repository the `{Area}` segment is its own directory level, not part of the leaf directory name: `src/ConfigTracker/Model/Ploch.AI.ConfigTracker.Model.csproj`, never `src/ConfigTracker.Model/`. See the project-naming rule.
 
-### Naming Convention
+### Source Project Naming
 
 - **Directory name:** Derived from the project name as defined in [`project-naming.md`](./project-naming.md): application repos strip `Ploch.{Product}.` (`src/Data/` holds `Ploch.Lists.Data.csproj`); library-family repos strip only `Ploch.` (`src/Common.Serialization/` holds `Ploch.Common.Serialization.csproj`) and may group projects under a feature folder (`src/Spectre/CommandLine.Spectre/`).
   - Example: `src/Common.Serialization/` contains `Ploch.Common.Serialization.csproj`
@@ -98,14 +98,14 @@ For application repos (e.g. `ploch-lists`, `ploch-groupmatters`), the `src/` dir
 
 Test projects live in `tests/` mirroring the source project they test, with a `.Tests` suffix:
 
-```
+```text
 tests/
   {ShortName}.Tests/
     Ploch.{Product}.{ShortName}.Tests.csproj
     *Tests.cs
 ```
 
-### Naming Convention
+### Test Project Naming
 
 - **Directory name:** Source project short name + `.Tests` suffix.
   - Example: `tests/Common.Serialization.Tests/` for `src/Common.Serialization/`

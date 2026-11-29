@@ -15,7 +15,7 @@ Canonical names for .NET projects across all MrPloch repositories. This rule gov
 
 ## The Universal Pattern
 
-```
+```text
 Ploch.{Product}[.{Area}].{Layer}[.{Qualifier}]
 ```
 
@@ -42,7 +42,7 @@ The project file name is the single source of truth. In an SDK-style project the
 
 The **directory** is the only name that differs. In an application repo it is the project name **with the `Ploch.{Product}.` prefix stripped**. In a library-family repo only **`Ploch.`** is stripped, matching [`project-structure.md`](./project-structure.instructions.md) — see [Library Families](#library-families).
 
-```
+```text
 src/Model/Ploch.GroupMatters.Model.csproj              →  namespace Ploch.GroupMatters.Model;
 src/Data.SQLite/Ploch.GroupMatters.Data.SQLite.csproj  →  namespace Ploch.GroupMatters.Data.SQLite;
 src/UI.Web/Ploch.GroupMatters.UI.Web.csproj            →  namespace Ploch.GroupMatters.UI.Web;
@@ -52,7 +52,7 @@ src/UI.Web/Ploch.GroupMatters.UI.Web.csproj            →  namespace Ploch.Grou
 
 In multi-product repos the `{Area}` segment becomes a directory level, not part of the leaf directory name:
 
-```
+```text
 src/ConfigTracker/Model/Ploch.AI.ConfigTracker.Model.csproj
 src/AudioConverter/UseCases/Ploch.Toolbox.AudioConverter.UseCases.csproj
 ```
@@ -61,7 +61,7 @@ src/AudioConverter/UseCases/Ploch.Toolbox.AudioConverter.UseCases.csproj
 
 A repo that publishes a family of libraries (`ploch-common`, `ploch-data`, `ploch-commandline`) has no application layers. The segment after `{Product}` names a **feature area or integration** and is not limited to the closed layer set: `Ploch.Common.Serialization`, `Ploch.Data.EFCore`, `Ploch.CommandLine.Spectre`. Directories strip only `Ploch.`, and related projects may be grouped under a feature folder:
 
-```
+```text
 src/Common.Serialization/Ploch.Common.Serialization.csproj
 src/Spectre/CommandLine.Spectre/Ploch.CommandLine.Spectre.csproj
 ```
@@ -72,7 +72,7 @@ src/Spectre/CommandLine.Spectre/Ploch.CommandLine.Spectre.csproj
 
 This rule is a workspace-specific application of Microsoft's guidance, not a local invention. The [namespace naming guidelines](https://learn.microsoft.com/dotnet/standard/design-guidelines/names-of-namespaces) specify:
 
-```
+```text
 <Company>.(<Product>|<Technology>)[.<Feature>][.<Subnamespace>]
 ```
 
@@ -91,7 +91,7 @@ Two further points from those guidelines are load-bearing here:
 
 **The domain model project is always named `Ploch.{Product}.Model`.** Singular `Model`. Never `Models`, never `DomainModel`, never `Domain`, never `Domain.Db`, never `Entities`, never `Domain.Common`.
 
-```
+```text
 src/Model/Ploch.GroupMatters.Model.csproj
 namespace Ploch.GroupMatters.Model;
 ```
@@ -195,7 +195,7 @@ If a helper is useful outside the product, it belongs in `ploch-common`, not in 
 
 **Every user-facing presentation project lives under the `.UI.` segment**, followed by the technology or application kind. `UI` is a *group*, never a leaf: there is no bare `Ploch.{Product}.UI` project, and no presentation project may sit outside the group.
 
-```
+```text
 Ploch.{Product}.UI.{Technology}[.{Qualifier}]
 ```
 
@@ -221,7 +221,7 @@ Rules:
 
 **Every service-facing project lives under the `.Api.` segment**, followed by the protocol or role. Like `UI`, `Api` is a *group*, never a leaf.
 
-```
+```text
 Ploch.{Product}.Api.{Protocol|Role}
 ```
 
@@ -279,7 +279,7 @@ Test project names are derived mechanically from the project under test:
 | Acceptance / E2E | `Ploch.{Product}.AcceptanceTests` | `tests/AcceptanceTests/` |
 | Shared test infrastructure | `Ploch.{Product}.TestingSupport` | `tests/TestingSupport/` |
 
-```
+```text
 src/UseCases/Ploch.EditorConfigTools.UseCases.csproj
 tests/UseCases.Tests/Ploch.EditorConfigTools.UseCases.Tests.csproj
 tests/UseCases.IntegrationTests/Ploch.EditorConfigTools.UseCases.IntegrationTests.csproj
@@ -298,7 +298,7 @@ Hard requirements:
 
 Samples live in `samples/` and carry the library they demonstrate plus a `SampleApp` segment:
 
-```
+```text
 samples/SampleApp/src/Model/Ploch.Data.SampleApp.Model.csproj
 samples/SampleApp/src/Data/Ploch.Data.SampleApp.Data.csproj
 samples/SampleApp/src/Data.SQLite/Ploch.Data.SampleApp.Data.SQLite.csproj
