@@ -1,0 +1,23 @@
+[plugins]
+[plugins."ploch-dotnet-core@ploch-dotnet"]
+enabled = true
+[plugins."ploch-dotnet-data@ploch-dotnet"]
+enabled = true
+[plugins."ploch-dotnet-cli@ploch-dotnet"]
+enabled = true
+[plugins."dotnet@dotnet-agent-skills"]
+enabled = true
+[plugins."dotnet-msbuild@dotnet-agent-skills"]
+enabled = true
+[plugins."dotnet-nuget@dotnet-agent-skills"]
+enabled = true
+[plugins."dotnet-test@dotnet-agent-skills"]
+enabled = true
+[plugins."dotnet-upgrade@dotnet-agent-skills"]
+enabled = true
+[plugins."dotnet-artisan@dotnet-artisan"]
+enabled = true
+[plugins."dotnet-data@dotnet-agent-skills"]
+enabled = true
+[plugins."dotnet-template-engine@dotnet-agent-skills"]
+enabled = true
