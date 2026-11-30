@@ -264,7 +264,7 @@ Recreates the migrations, deletes the local database file (SQLite) or database (
 
 #### SQLite variant:
 
-Delete only the file named in the design-time connection string, with its `-shm`/`-wal` (WAL mode) and `-journal` (rollback-journal mode) companions. A `*.db` wildcard would also delete unrelated databases in the folder:
+Stop the application and close every tool that has the database open (a database browser, a test run) first. On Linux and macOS the deletion succeeds while a process still holds the file, which then keeps using the deleted file while the update creates a new one at the same path; SQLite warns that this can corrupt both. Delete only the file named in the design-time connection string, with its `-shm`/`-wal` (WAL mode) and `-journal` (rollback-journal mode) companions. A `*.db` wildcard would also delete unrelated databases in the folder:
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -283,7 +283,7 @@ finally { Pop-Location }
 
 #### SQL Server variant:
 
-`dotnet ef database drop` drops whichever database the design-time connection points at, so the script shows the target first and asks before changing anything. If the answer is no, it stops: nothing is dropped and the migrations are left alone. `--force` is passed only after that confirmation. Never use it without one: that is how a shared or production database gets dropped.
+`dotnet ef database drop` drops whichever database the design-time connection points at, so the script shows the target first and asks before changing anything. If the answer is no, it stops: nothing is dropped and the migrations are left alone. The drop itself runs **without** `--force`, so EF names the database it resolves at that moment and asks again inside the command that drops it: answer `y` only if it is the database you confirmed. Never script `--force` here: that is how a shared or production database gets dropped.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -296,14 +296,15 @@ try {
         return
     }
     & (Join-Path $PSScriptRoot 'recreate-migrations.ps1')
-    dotnet ef database drop --force     # confirmed above
-    if ($LASTEXITCODE -ne 0) { throw '[reset] dotnet ef database drop failed; the new migrations are in place, so run update-database.ps1 once the drop works.' }
+    dotnet ef database drop             # EF shows the database it resolves now and asks again: it must be the one confirmed above
+    # Declining EF's prompt exits 1 (dotnet-ef 10.0.13), so a cancelled drop stops here too, before any update.
+    if ($LASTEXITCODE -ne 0) { throw '[reset] dotnet ef database drop failed or was cancelled; the database is unchanged and the new migrations are in place, so run update-database.ps1 once the drop works.' }
     & (Join-Path $PSScriptRoot 'update-database.ps1')
 }
 finally { Pop-Location }
 ```
 
-`dotnet ef` resolves the target from the design-time configuration on every call, so the dry run and the drop each read it again. On EF Core 11 or later you can pin the target with `--connection`, but only with a connection string that holds no secret (integrated or passwordless authentication, like the sample above): command-line arguments are visible to other processes and to audit logs, so never pass a password on the command line. Show only the server and database names, which the dry run prints. EF Core 10 has no `--connection` on `database drop`: do not edit the design-time configuration while the prompt is open.
+`dotnet ef` resolves the target from the design-time configuration on every call, so the dry run and the drop each read it again. On EF Core 11 or later you can pin the target with `--connection`, but only with a connection string that holds no secret (integrated or passwordless authentication, like the sample above): command-line arguments are visible to other processes and to audit logs, so never pass a password on the command line. Show only the server and database names, which the dry run prints. With such a string, pass the same `--connection` to the dry run, the drop and the update, so the whole reset targets the database you confirmed. EF Core 10 has no `--connection` on `database drop`, and a connection string that holds a secret must not go on the command line: there, EF's own prompt in the drop is the check, and the design-time configuration (`appsettings.json`, environment variables, user secrets) must not change from the dry run until the reset has finished.
 
 ## .gitignore
 

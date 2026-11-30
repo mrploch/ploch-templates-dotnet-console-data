@@ -111,6 +111,8 @@ tests/
     *Tests.cs
 ```
 
+This is the application-repository form too. In a library-family repository the test directory carries the product (`tests/Common.Serialization.Tests/`), so the project is `Ploch.{DirectoryName}.csproj` (`Ploch.Common.Serialization.Tests.csproj`), never `Ploch.Common.Common.Serialization.Tests.csproj`.
+
 ### Test Project Naming
 
 - **Directory name:** Source project short name + `.Tests` suffix.

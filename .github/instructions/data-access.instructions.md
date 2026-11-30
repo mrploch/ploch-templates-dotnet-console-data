@@ -430,7 +430,7 @@ public class DbStateStorage(IUnitOfWork unitOfWork) : IStateStorage
 }
 ```
 
-This example is last-writer-wins for one writer at a time. If saves can overlap, two inserts of the same new name race on the unique index: retry in a fresh unit of work from a new DI scope (`IServiceScopeFactory`), as in [Upsert Pattern](#upsert-pattern). A concurrency token catches an update based on a row read *before* another save committed: SQL Server generates one with `[Timestamp]`; on SQLite use an application-managed `[ConcurrencyCheck]` property changed on every update. Neither orders snapshots: if an older snapshot must never replace a newer state, store its timestamp or sequence number and skip the update when the stored one is newer.
+This example is last-writer-wins for one writer at a time. If saves can overlap, two inserts of the same new name race on the unique index: retry in a fresh unit of work from a new DI scope (`IServiceScopeFactory`), as in [Upsert Pattern](#upsert-pattern). A concurrency token catches an update based on a row read *before* another save committed: SQL Server generates one with `[Timestamp]`; on SQLite use an application-managed `[ConcurrencyCheck]` property changed on every update. Neither orders snapshots: if an older snapshot must never replace a newer state, store its timestamp or sequence number and make the write itself conditional, in one statement (`ExecuteUpdateAsync` filtered on `Sequence < incoming`, which bypasses the change tracker), or compare the stored sequence before saving, save with the sequence as the concurrency token, and after a conflict re-read in a fresh scope and compare again. Comparing without the token is not enough: two overlapping saves can both pass the check.
 
 ## Quick Reference
 
