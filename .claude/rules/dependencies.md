@@ -14,6 +14,12 @@ paths:
 - **Always use fixed versions** (e.g., `"lodash": "4.17.21"`, not `"^4.17.21"`).
 - Applies to all dependency files including overrides and resolutions.
 
+### .NET
+
+- Versions live in `Directory.Packages.props` (Central Package Management, `ManagePackageVersionsCentrally`); a `PackageReference` in a project file carries no `Version`.
+- Pin exact versions (`Version="9.0.4"`), never floating ones (`9.*`, `[9.0,)`).
+- Pin the SDK in `global.json` with an explicit `rollForward` policy.
+
 ## Upgrading Process
 
 ### Pre-Upgrade Investigation

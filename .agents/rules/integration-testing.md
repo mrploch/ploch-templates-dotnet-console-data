@@ -91,7 +91,17 @@ result.Should().BeEquivalentTo(expected, options => options
     .WithoutStrictOrdering()
     .IgnoringCyclicReferences()
     .Using<DateTimeOffset>(ctx => ctx.Subject.Should().BeCloseTo(ctx.Expectation, TimeSpan.FromMilliseconds(1)))
-    .WhenTypeIs<DateTimeOffset>());
+    .WhenTypeIs<DateTimeOffset>()
+    // Audit properties (CreatedTime, ModifiedTime, AccessedTime) are DateTimeOffset?, which the handler above
+    // does not match.
+    .Using<DateTimeOffset?>(ctx =>
+    {
+        if (ctx.Subject.HasValue && ctx.Expectation.HasValue)
+            ctx.Subject.Value.Should().BeCloseTo(ctx.Expectation.Value, TimeSpan.FromMilliseconds(1));
+        else
+            ctx.Subject.Should().Be(ctx.Expectation);
+    })
+    .WhenTypeIs<DateTimeOffset?>());
 ```
 
 FluentAssertions 7.2 has no option for treating a `null` collection as equal to an empty one, which `WithEntityEquivalencyOptions` does. Under the 7.2 pin, build the expected object with the same `null`/empty shape the database load produces, or exclude that navigation and assert it separately.
@@ -111,8 +121,8 @@ result.Should().BeEquivalentTo(expected,
 |---------|---------------|------------------------|
 | **Collection ordering** | Databases do not guarantee row order for navigation collections | `WithoutStrictOrdering()` — match by value, not position |
 | **Cyclic navigation properties** | EF Core populates inverse back-references (`BlogPost.Tag.BlogPosts.BlogPost…`) | `IgnoringCyclicReferences()` — stop at detected cycles |
-| **`DateTimeOffset` precision loss** | SQLite stores `DateTimeOffset` as TEXT with ~100µs precision; .NET keeps 100ns ticks. Max observed delta ≈ 78µs | Applies a **1ms tolerance** (10× the max rounding error) on every `DateTimeOffset` comparison |
-| **Null vs empty collections** | EF Core does not initialise navigation collections that were not eager-loaded — they stay `null`. In-memory entities initialise them to `new List<T>()` | A custom `IEquivalencyStep` (`NullEmptyCollectionEquivalencyStep`) treats `null` as equivalent to an empty collection |
+| **`DateTimeOffset` precision loss** | `SqLiteDbContextCreationLifecycle` stores `DateTimeOffset` as a binary-encoded `long` (`DateTimeOffsetToBinaryConverter`), truncating to 0.1 ms; .NET keeps 100 ns ticks. Max observed delta ≈ 78 µs | Applies a **1ms tolerance** (10× the max rounding error) on every `DateTimeOffset` comparison |
+| **Null vs empty collections** | A navigation collection that was not eager-loaded is `null` when the entity does not initialise it (the `domain-model` rule requires `= []`, which makes it empty), while the expected object may hold an empty collection | A custom `IEquivalencyStep` (`NullEmptyCollectionEquivalencyStep`) treats `null` as equivalent to an empty collection |
 
 ### Combine with targeted exclusions, not with extra manual configuration
 
@@ -151,7 +161,7 @@ If an equivalency test is failing due to ordering, cycles, `DateTimeOffset` mism
 | Exercise the code under test | `CreateUnitOfWork()` / `Create*Repository*<T, TId>()` |
 | Verify the effect on the database | `CreateRootDbContext()` |
 | Clear tracking state between Arrange and Act | `DbContext.ChangeTracker.Clear()` |
-| Compare an in-memory entity with a DB-loaded one | `.BeEquivalentTo(expected, o => o.WithEntityEquivalencyOptions())` (FluentAssertions 8); `o.WithoutStrictOrdering().IgnoringCyclicReferences()` under the 7.2 pin |
+| Compare an in-memory entity with a DB-loaded one | `.BeEquivalentTo(expected, o => o.WithEntityEquivalencyOptions())` (FluentAssertions 8); under the 7.2 pin, the inline options above (ordering, cycles, `DateTimeOffset` and `DateTimeOffset?` tolerance) |
 
 ## Anti-Patterns — Do Not Do These
 
@@ -160,7 +170,7 @@ If an equivalency test is failing due to ordering, cycles, `DateTimeOffset` mism
 - ❌ Manually constructing a new `DbContext` with a new `DbContextOptions` — it will not share the in-memory SQLite connection and will see an empty database.
 - ❌ Manually chaining `WithoutStrictOrdering().IgnoringCyclicReferences()...` in each test when FluentAssertions 8 is available — use `WithEntityEquivalencyOptions()`.
 - ❌ Using `.Using<IEnumerable>().WhenTypeIs<IEnumerable>()` to handle null-vs-empty collections — this creates a nested `BeEquivalentTo` call that loses all configured options (DateTimeOffset tolerance, cyclic reference handling). The `NullEmptyCollectionEquivalencyStep` in `WithEntityEquivalencyOptions()` handles this correctly within the pipeline.
-- ❌ Comparing `DateTimeOffset` values with `.Should().Be()` after a SQLite round-trip — the stored value loses sub-microsecond precision.
+- ❌ Comparing `DateTimeOffset` values with `.Should().Be()` after a SQLite round-trip — the stored value is truncated to 0.1 ms.
 
 ## Related References
 

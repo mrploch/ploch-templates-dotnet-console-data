@@ -54,8 +54,8 @@ Domain entities in MrPloch projects are **simple POCO types** that implement int
 - Entities are **classes** (not records), unless there is a specific reason for value semantics.
 - Use auto-properties with `{ get; set; }`.
 - Use `= null!` for required reference-type properties (EF Core will populate them).
-- Initialise collection properties, never with `= null!`: EF Core does not populate a collection on an entity your code creates, so `entity.Children.Add(child)` would throw. Use `= []` for `ICollection<T>`, `IList<T>`, `List<T>` and `HashSet<T>`; an `ISet<T>` property needs an explicit `= new HashSet<T>()`, because a collection expression cannot target `ISet<T>`.
-- Nullable properties (`string?`, `ICollection<T>?`) for optional fields.
+- Initialise collection properties, never with `= null!`: EF Core does not populate a collection on an entity your code creates, so `entity.Children.Add(child)` would throw. Use `= []` for `ICollection<T>`, `IList<T>` and `List<T>`. A set navigation must compare by reference, as EF Core requires: `= new HashSet<T>(ReferenceEqualityComparer.Instance)` (and an `ISet<T>` property cannot take `[]` at all).
+- Nullable types for optional scalar and reference properties (`string?`, `Category?`); collection navigations are never nullable, except where a `Ploch.Data.Model` interface declares one nullable (`IHasCategories<TCategory>.Categories` is `ICollection<TCategory>?`): match the interface and still initialise it with `= []`.
 - Mark navigation properties as `virtual` when lazy loading may be used.
 - Use `[Key]`, `[Required]`, `[MaxLength]` from `System.ComponentModel.DataAnnotations` where appropriate — do not rely solely on Fluent API for basic constraints.
 - Keep entities in a dedicated `Ploch.{Product}.Model` project and namespace — singular `Model`, never `Models` or `DomainModel`. See [`project-naming.md`](./project-naming.instructions.md) for the full naming rule and the migration list for existing projects.

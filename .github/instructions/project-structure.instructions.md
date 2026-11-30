@@ -7,8 +7,8 @@ applyTo: "**/*.csproj,**/*.slnx,**/*.sln,**/Directory.*.props,**/Directory.*.tar
 
 # Repository & Project Structure Standards
 
-> Plugin copy of the workspace rule for application repositories: Ploch libraries come from the
-> published packages and the build configuration is self-contained, rather than from sibling checkouts.
+> For application repositories, Ploch libraries come from the published packages and the build
+> configuration is self-contained; library-family repositories keep their sibling imports (see Ploch Library Dependencies).
 
 Rules for organising .NET repositories in the MrPloch workspace.
 
@@ -55,7 +55,7 @@ Every repository follows this structure:
 
 ## Source Project Layout
 
-Source projects live in `src/` with a directory name that is the short project name: application repositories strip `Ploch.{Product}.`, library-family repositories strip only `Ploch.` (see Naming Convention below):
+Source projects live in `src/` with a directory name that is the short project name: application repositories strip `Ploch.{Product}.`, library-family repositories strip only `Ploch.` (see Source Project Naming below):
 
 ```text
 src/

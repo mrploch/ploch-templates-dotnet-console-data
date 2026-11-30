@@ -156,7 +156,7 @@ Do **not** use `DataAccess`, `Storage`, `Persistence`, or `Repository` as the la
 
 | Layer | Project | Contains |
 |---|---|---|
-| `.UseCases` | `Ploch.{Product}.UseCases` | Application-layer orchestration: use case classes, Ardalis specifications, DTOs, mapping profiles. |
+| `.UseCases` | `Ploch.{Product}.UseCases` | Application-layer orchestration: use case classes, shared queries (`Queries/`), DTOs, mapping profiles. |
 | `.Abstractions` | `Ploch.{Product}.{Layer}.Abstractions` | Interfaces and contracts extracted so consumers avoid the implementation. |
 
 Do **not** use `Core`, `Services`, `Business`, `Logic`, `Processing`, or `Handlers` as the application-layer segment. All of them mean `.UseCases`. One name, so that every product's application layer is found in the same place.
@@ -238,7 +238,7 @@ Ploch.{Product}.Api.{Protocol|Role}
 Rules:
 
 - **An API is not UI.** An API host never sits under `.UI.`, and a UI host never sits under `.Api.`. A product that serves both gets one project in each group.
-- **Hosts are never referenced; only `.Api.Contracts`, `.Api.Client` and `.Api.Shared` are.** A host may reference `.Api.Shared` for the cross-protocol filters and handlers it holds. Hosts are endpoints, not libraries — no production project references `Api.WebApi`. The one exception is a test project that hosts the app in memory through `WebApplicationFactory<Program>`, which must reference the host, and a .NET Aspire AppHost, which references the hosts it orchestrates (`AddProject<Projects.…>`). Consumers reference `.Api.Client` (which itself references `.Api.Contracts`) or `.Api.Contracts` directly. If a type is needed by both the host and a consumer, it belongs in `.Api.Contracts`.
+- **Hosts are never referenced; only `.Api.Contracts`, `.Api.Client` and `.Api.Shared` are.** A host may reference `.Api.Shared` for the cross-protocol filters and handlers it holds. Hosts are endpoints, not libraries — no production project references `Api.WebApi`. The two exceptions are a test project that hosts the app in memory through `WebApplicationFactory<Program>`, which must reference the host, and a .NET Aspire AppHost, which references the hosts it orchestrates (`AddProject<Projects.…>`). Consumers reference `.Api.Client` (which itself references `.Api.Contracts`) or `.Api.Contracts` directly. If a type is needed by both the host and a consumer, it belongs in `.Api.Contracts`.
 - **Clients for *other people's* APIs are not `.Api.*`.** A client consuming a third-party service is `.Infrastructure.{ServiceName}` — `.Api.Client` means "client for **our** API".
 
 ### Other Hosts
@@ -356,7 +356,7 @@ The .NET convention, which this rule follows:
 2. **Three-or-more-letter acronyms are PascalCased** — `Xml`, `Html`, `Json`, `Sql`, `Http`, `Grpc`. So `Api`, never `API`.
 3. **Brand casing overrides both** where the vendor defines one — the guidelines say to follow the brand "even if it deviates from normal namespace casing". `SQLite` and `WinUI` are brand spellings; `GraphQL` is the product's own casing.
 
-**Why `SQLite` and not `Sqlite`:** rule 3 beats rule 2 — the vendor writes it `SQLite`. Note that Microsoft's own provider package is `Microsoft.EntityFrameworkCore.Sqlite`, applying rule 2 instead. Both are defensible; **this workspace has chosen `SQLite`**, matching [`data-provider-project.md`](./data-provider-project.md) and the existing `Data.SQLite` directories. Do not "correct" it to `Sqlite` citing the Microsoft package.
+**Why `SQLite` and not `Sqlite`:** rule 3 beats rule 2 — the vendor writes it `SQLite`. Note that Microsoft's own provider package is `Microsoft.EntityFrameworkCore.Sqlite`, applying rule 2 instead. Both are defensible; **this workspace has chosen `SQLite`**, matching the `data-provider-project` rule (`ploch-dotnet-data`) and the existing `Data.SQLite` directories. Do not "correct" it to `Sqlite` citing the Microsoft package.
 
 ### Other rules
 

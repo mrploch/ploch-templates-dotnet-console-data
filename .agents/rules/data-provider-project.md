@@ -8,15 +8,14 @@ globs: "**/*.Data.*/**, **/Data.*/**"
 
 # Database Provider Project Standards
 
-> Plugin copy of the workspace rule for application repositories: Ploch.Data comes from the
-> published 4.0.1 packages (`PackageReference`, versions pinned centrally), not sibling `ploch-data`
-> project references.
+> For application repositories: Ploch.Data comes from the published 4.0.1 packages
+> (`PackageReference`, versions pinned centrally), not sibling `ploch-data` project references.
 
 Rules for creating provider-specific Data projects (SQLite, SQL Server) in MrPloch repositories. These projects sit alongside the base Data project (see `data-project.md`) and contain the design-time factory, connection string configuration, migrations, and helper scripts.
 
 ## Project Structure
 
-```
+```text
 src/
   Data.SQLite/                              # or Data.SqlServer/
     Migrations/
@@ -27,7 +26,7 @@ src/
     appsettings.json                        # Connection string for migrations tooling
     recreate-migrations.ps1                 # Deletes and recreates migrations
     update-database.ps1                     # Applies migrations to local DB
-    recreate-migrations-update-database.ps1 # Deletes DB, recreates migrations, updates DB
+    recreate-migrations-update-database.ps1 # Recreates migrations, deletes DB, updates DB
     Ploch.{Product}.Data.SQLite.csproj      # Project file
 ```
 
@@ -49,7 +48,7 @@ Every provider project needs:
 - A package reference to the provider-specific factory base (`Ploch.Data.EFCore.SqLite` or `Ploch.Data.EFCore.SqlServer`)
   and to `Ploch.Data.EFCore`, versions pinned centrally in `Directory.Packages.props`.
 - `Microsoft.EntityFrameworkCore.Design` with `PrivateAssets=all` — required for migrations tooling.
-- `Microsoft.EntityFrameworkCore.Tools` with `PrivateAssets=all` — required for `dotnet ef` commands.
+- The `dotnet-ef` tool, as a local tool pinned to the EF Core version the repository uses, set up once at the **repository root** (`dotnet new tool-manifest` if `.config/dotnet-tools.json` does not exist, then `dotnet tool install dotnet-ef --version <the Microsoft.EntityFrameworkCore version in Directory.Packages.props>`; commit the manifest, and `dotnet tool restore` elsewhere), for the `dotnet ef` commands. `Microsoft.EntityFrameworkCore.Tools` (`PrivateAssets=all`) is needed only for the Visual Studio Package Manager Console commands.
 
 ### SQLite Project
 
@@ -69,10 +68,6 @@ Every provider project needs:
 
     <ItemGroup>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
-            <PrivateAssets>all</PrivateAssets>
-            <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-        </PackageReference>
-        <PackageReference Include="Microsoft.EntityFrameworkCore.Tools">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
@@ -99,7 +94,7 @@ Same as SQLite but reference the SQL Server provider package and the Ploch.Data 
 
     <ItemGroup>
         <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
-        <!-- Plus Design and Tools as above -->
+        <!-- Plus Design as above -->
     </ItemGroup>
 ```
 
@@ -207,7 +202,7 @@ set it only in user secrets or another git-ignored local configuration.
 
 ## PowerShell Migration Scripts
 
-Every provider project must include these three scripts. Run them from the provider project directory.
+Every provider project must include these three scripts. Each one works in its own folder (`$PSScriptRoot`), so it can be started from anywhere, and stops on the first error: `$ErrorActionPreference = 'Stop'` covers PowerShell commands, including a `dotnet` that cannot start, and an explicit `$LASTEXITCODE` check covers `dotnet`'s own exit code.
 
 ### `recreate-migrations.ps1`
 
@@ -215,22 +210,38 @@ Deletes all existing migrations and creates a fresh `Initial` migration. A datab
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-# Move the old migrations aside rather than deleting them, so a failed 'migrations add' can put them back. The
-# backup sits beside the project (same drive, so Move-Item works; outside the project, so it is not compiled).
-$backup = Join-Path (Split-Path -Parent $PWD.Path) ".migrations-backup-$([guid]::NewGuid().ToString('N'))"
-$hadMigrations = Test-Path -LiteralPath Migrations
-if ($hadMigrations) { Move-Item -LiteralPath Migrations -Destination $backup }
+Push-Location -LiteralPath $PSScriptRoot
 try {
-    dotnet ef migrations add Initial
-    if ($LASTEXITCODE -ne 0) { throw "dotnet ef migrations add failed (exit code $LASTEXITCODE)." }
+    # Move the old migrations aside instead of deleting them, so a failed or interrupted 'migrations add' can put them
+    # back. The backup sits beside the project: same drive, so Move-Item works; outside it, so it is not compiled.
+    $backup = Join-Path (Split-Path -Parent $PSScriptRoot) ".migrations-backup-$([guid]::NewGuid().ToString('N'))"
+    $hadMigrations = Test-Path -LiteralPath Migrations
+    $succeeded = $false
+    if ($hadMigrations) { Move-Item -LiteralPath Migrations -Destination $backup }
+    try {
+        dotnet ef migrations add Initial
+        if ($LASTEXITCODE -ne 0) { throw "[recreate-migrations] dotnet ef migrations add failed (exit code $LASTEXITCODE)." }
+        $succeeded = $true
+    }
+    finally {
+        # finally, not catch: Ctrl+C skips catch blocks but still runs finally.
+        if ($succeeded) {
+            if ($hadMigrations) { Remove-Item -LiteralPath $backup -Recurse -Force }
+        }
+        else {
+            try {
+                if (Test-Path -LiteralPath Migrations) { Remove-Item -LiteralPath Migrations -Recurse -Force }
+                if ($hadMigrations) { Move-Item -LiteralPath $backup -Destination Migrations }
+            }
+            catch {
+                if ($hadMigrations) { throw "[recreate-migrations] Restoring failed ($($_.Exception.Message)); the previous migrations are in '$backup'." }
+                throw
+            }
+            if ($hadMigrations) { Write-Warning '[recreate-migrations] Failed or interrupted; the previous migrations were restored.' }
+        }
+    }
 }
-catch {
-    # Also reached when dotnet cannot start at all, so the old set is restored in every failure case.
-    if (Test-Path -LiteralPath Migrations) { Remove-Item -LiteralPath Migrations -Recurse -Force }
-    if ($hadMigrations) { Move-Item -LiteralPath $backup -Destination Migrations }
-    throw "[recreate-migrations] $($_.Exception.Message) The previous migrations were restored."
-}
-if ($hadMigrations) { Remove-Item -LiteralPath $backup -Recurse -Force }
+finally { Pop-Location }
 ```
 
 ### `update-database.ps1`
@@ -238,27 +249,36 @@ if ($hadMigrations) { Remove-Item -LiteralPath $backup -Recurse -Force }
 Applies pending migrations to the local database:
 
 ```powershell
-dotnet ef database update
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    dotnet ef database update
+    if ($LASTEXITCODE -ne 0) { throw "[update-database] dotnet ef database update failed (exit code $LASTEXITCODE)." }
+}
+finally { Pop-Location }
 ```
 
 ### `recreate-migrations-update-database.ps1`
 
-Deletes the local database file (SQLite) or database (SQL Server), recreates migrations, and applies them. Useful during development when the model is changing frequently.
+Recreates the migrations, deletes the local database file (SQLite) or database (SQL Server), and applies the migrations. Useful during development when the model is changing frequently. The migrations are recreated **first**: that step does not touch the database, so a model or build error leaves both the migrations and the database as they were.
 
 #### SQLite variant:
 
 Delete only the file named in the design-time connection string, with its `-shm`/`-wal` (WAL mode) and `-journal` (rollback-journal mode) companions. A `*.db` wildcard would also delete unrelated databases in the folder:
 
 ```powershell
-$database = '{product}.db'   # exactly as in the design-time connection string: file names are case-sensitive on Linux and macOS
-foreach ($file in $database, "$database-shm", "$database-wal", "$database-journal") {
-    # A missing file is fine; a file that cannot be deleted (locked by a running app) stops the reset.
-    if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force -ErrorAction Stop }
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    & (Join-Path $PSScriptRoot 'recreate-migrations.ps1')
+    $database = '{product}.db'   # exactly as in the design-time connection string: file names are case-sensitive on Linux and macOS
+    foreach ($file in $database, "$database-shm", "$database-wal", "$database-journal") {
+        # A missing file is fine; a file that cannot be deleted (locked by a running app) stops the reset.
+        if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file -Force }
+    }
+    & (Join-Path $PSScriptRoot 'update-database.ps1')
 }
-./recreate-migrations.ps1
-if ($LASTEXITCODE -ne 0) { throw '[reset] recreate-migrations.ps1 failed; the database was not updated.' }
-./update-database.ps1
-if ($LASTEXITCODE -ne 0) { throw '[reset] update-database.ps1 failed.' }
+finally { Pop-Location }
 ```
 
 #### SQL Server variant:
@@ -266,21 +286,24 @@ if ($LASTEXITCODE -ne 0) { throw '[reset] update-database.ps1 failed.' }
 `dotnet ef database drop` drops whichever database the design-time connection points at, so the script shows the target first and asks before changing anything. If the answer is no, it stops: nothing is dropped and the migrations are left alone. `--force` is passed only after that confirmation. Never use it without one: that is how a shared or production database gets dropped.
 
 ```powershell
-dotnet ef database drop --dry-run   # prints the database and server it would drop: it must be your local development database
-if ($LASTEXITCODE -ne 0) { throw '[reset] dotnet ef database drop --dry-run failed, so the target is unknown; nothing was changed.' }
-if ((Read-Host 'Drop that database and recreate the migrations? (y/N)') -ne 'y') {
-    Write-Host '[reset] Cancelled: the database and the migrations are unchanged.'
-    return
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    dotnet ef database drop --dry-run   # prints the server and database it would drop: it must be your local development database
+    if ($LASTEXITCODE -ne 0) { throw '[reset] dotnet ef database drop --dry-run failed, so the target is unknown; nothing was changed.' }
+    if ((Read-Host 'Drop that database and recreate the migrations? (y/N)') -ne 'y') {
+        Write-Host '[reset] Cancelled: the database and the migrations are unchanged.'
+        return
+    }
+    & (Join-Path $PSScriptRoot 'recreate-migrations.ps1')
+    dotnet ef database drop --force     # confirmed above
+    if ($LASTEXITCODE -ne 0) { throw '[reset] dotnet ef database drop failed; the new migrations are in place, so run update-database.ps1 once the drop works.' }
+    & (Join-Path $PSScriptRoot 'update-database.ps1')
 }
-dotnet ef database drop --force     # confirmed above
-if ($LASTEXITCODE -ne 0) { throw '[reset] dotnet ef database drop failed; the migrations were not touched.' }
-./recreate-migrations.ps1
-if ($LASTEXITCODE -ne 0) { throw '[reset] recreate-migrations.ps1 failed; the database was not updated.' }
-./update-database.ps1
-if ($LASTEXITCODE -ne 0) { throw '[reset] update-database.ps1 failed.' }
+finally { Pop-Location }
 ```
 
-`dotnet ef` resolves the target from the design-time configuration on every call, so the dry run and the drop each read it again. On EF Core 11 or later, read the connection string once and pass that same value with `--connection "$connection"` to the dry run, the drop and `dotnet ef database update`, so the database you confirmed is the one dropped and recreated. Show only the server and database names, which the dry run prints; never echo the connection string, which can hold a password. EF Core 10 has no `--connection` on `database drop`: do not edit the design-time configuration while the prompt is open.
+`dotnet ef` resolves the target from the design-time configuration on every call, so the dry run and the drop each read it again. On EF Core 11 or later you can pin the target with `--connection`, but only with a connection string that holds no secret (integrated or passwordless authentication, like the sample above): command-line arguments are visible to other processes and to audit logs, so never pass a password on the command line. Show only the server and database names, which the dry run prints. EF Core 10 has no `--connection` on `database drop`: do not edit the design-time configuration while the prompt is open.
 
 ## .gitignore
 
@@ -288,7 +311,7 @@ Each provider project should include a `.gitignore` that excludes local database
 
 ### SQLite
 
-```
+```text
 *.db
 *.db-shm
 *.db-wal

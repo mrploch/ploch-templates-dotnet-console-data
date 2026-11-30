@@ -30,8 +30,7 @@ src/
 
 Required package references:
 - `Microsoft.EntityFrameworkCore` — always required.
-- `Microsoft.EntityFrameworkCore.Relational` — if using relational-specific features (e.g. `HasConversion`, `HasIndex`).
-- `Microsoft.EntityFrameworkCore.Tools` — if EF Core migrations will be managed in this project (set `PrivateAssets=all`).
+- `Microsoft.EntityFrameworkCore.Relational` — if using relational-specific features (e.g. `ToTable`, `HasColumnType`, `HasDefaultValueSql`).
 
 Optional references:
 - `Ploch.Data.GenericRepository.EFCore` or `Ploch.Data.EFCore` — for generic repository and Unit of Work integration.
@@ -170,9 +169,10 @@ builder.HasMany(e => e.Items)
 builder.HasMany(e => e.Tags)
        .WithMany(e => e.SystemProfiles);
 
-// Optional relationship
-builder.HasOne(e => e.Parent)
-       .WithMany(e => e.Children)
+// Optional relationship between two entity types (an Item may have no Category).
+// For a relationship from a type to itself, use the self-referential pattern below instead.
+builder.HasOne(e => e.Category)
+       .WithMany(c => c.Items)
        .IsRequired(false)
        .OnDelete(DeleteBehavior.SetNull);
 

@@ -91,65 +91,19 @@ public interface IUnitOfWork : IDisposable
 
 ## Read Operations
 
-### GetAllAsync
-
-Retrieve all entities, optionally with a filter predicate:
-
 ```csharp
-var allProfiles = await repository.GetAllAsync(cancellationToken: ct);
-var activeProfiles = await repository.GetAllAsync(p => p.IsActive, cancellationToken: ct);
-```
-
-### GetByIdAsync
-
-Retrieve a single entity by typed primary key:
-
-```csharp
-var profile = await repository.GetByIdAsync(profileId, cancellationToken: ct);
-if (profile is null)
-    return Result.NotFound();
-```
-
-### FindFirstAsync
-
-Find the first entity matching a predicate. Use the `onDbSet` parameter for eager loading:
-
-```csharp
-var existing = await repository.FindFirstAsync(
-    s => s.Name == serviceName,
-    cancellationToken: ct);
-```
-
-### GetPageAsync
-
-Paginated queries with optional sorting and filtering:
-
-```csharp
-var page = await repository.GetPageAsync(
-    pageNumber: 1,
-    pageSize: 20,
-    sortBy: p => p.Name,
-    query: p => p.IsActive,
-    cancellationToken: ct);
-```
-
-### CountAsync
-
-Count entities with optional filter:
-
-```csharp
+var all = await repository.GetAllAsync(cancellationToken: ct);                    // all, or with a filter predicate
+var active = await repository.GetAllAsync(p => p.IsActive, cancellationToken: ct);
+var profile = await repository.GetByIdAsync(profileId, cancellationToken: ct);    // typed primary key
+if (profile is null) return Result.NotFound();
+var existing = await repository.FindFirstAsync(s => s.Name == serviceName, cancellationToken: ct);
+var page = await repository.GetPageAsync(pageNumber: 1, pageSize: 20, sortBy: p => p.Name,
+    query: p => p.IsActive, cancellationToken: ct);
 var total = await repository.CountAsync(p => p.IsActive, ct);
-```
 
-### Eager Loading via onDbSet
-
-Several read methods accept a `Func<IQueryable<TEntity>, IQueryable<TEntity>>? onDbSet` parameter to apply `Include()` calls:
-
-```csharp
-var profile = await repository.GetByIdAsync(
-    profileId,
-    onDbSet: q => q.Include(p => p.Tags).Include(p => p.Categories),
-    cancellationToken: ct);
+// Eager loading: several read methods take onDbSet, a Func<IQueryable<T>, IQueryable<T>> for Include() calls.
+var withTags = await repository.GetByIdAsync(profileId,
+    onDbSet: q => q.Include(p => p.Tags).Include(p => p.Categories), cancellationToken: ct);
 ```
 
 ## Write Operations
@@ -219,14 +173,12 @@ try
 }
 catch (DataUpdateException ex) when (IsUniqueKeyViolation(ex))
 {
-    // Neither the key nor the exception is logged: SQL Server's duplicate-key messages (2601/2627) contain the
-    // key value, and names and similar keys can be personal data.
+    // Log neither the key nor the exception: see Error Handling.
     logger.LogWarning("[EntityService] Upsert conflicted with a concurrent insert; retrying once");
     await UpsertAsync(name, newValue, ct);
 }
 
-// Only a unique-key violation means another caller inserted the same key first. Every other save failure
-// (a constraint, a lost connection, a concurrency conflict) must propagate instead of being retried.
+// Only a unique-key violation means a concurrent insert won; every other save failure must propagate.
 static bool IsUniqueKeyViolation(DataUpdateException ex) =>
     ex.GetBaseException() switch
     {
@@ -236,13 +188,11 @@ static bool IsUniqueKeyViolation(DataUpdateException ex) =>
     };
 ```
 
-Where a single atomic statement is acceptable, use the provider's upsert instead (`INSERT ... ON CONFLICT` on SQLite and PostgreSQL, `MERGE` on SQL Server) through raw SQL; it bypasses the repository and auditing, so keep it in a custom repository. `INSERT ... ON CONFLICT` is atomic, but a plain SQL Server `MERGE` is not: two concurrent statements can both take the `WHEN NOT MATCHED` branch for the same absent key, and one fails on the unique index. Write it as `MERGE ... WITH (HOLDLOCK)` (serialisable range lock on the key), or keep the retry above.
+Where a single atomic statement is acceptable, use the provider's upsert instead (`INSERT ... ON CONFLICT` on SQLite and PostgreSQL, `MERGE` on SQL Server) through raw SQL; it bypasses the repository and auditing, so keep it in a custom repository. `INSERT ... ON CONFLICT` is atomic, but a plain SQL Server `MERGE` is not: two concurrent statements can both take the `WHEN NOT MATCHED` branch for the same absent key, and one fails on the unique index. Put the hint on the target table and end the statement with `;` (`MERGE <Table> WITH (HOLDLOCK) AS target USING ... ;`). Serialisable range locks can still deadlock concurrent writers: raw SQL throws `SqlException { Number: 1205 }` directly (not a `DataUpdateException`), so retry that.
 
 ## Reusable Queries (Specification Pattern Not Available)
 
-**`Ploch.Data.GenericRepository.EFCore.Specification` is not published for Ploch.Data 4.0.1** — the Ardalis.Specification integration exists in the ploch-data source only, tracked in [ploch-data#168](https://github.com/mrploch/ploch-data/issues/168). `GetAllBySpecificationAsync` / `GetBySpecificationAsync` are therefore not available to applications, and `Ploch.Data.GenericRepository.EFCore` does not integrate Specifications.
-
-Until the package ships, encapsulate reusable query logic with the repository arguments or a custom repository:
+**`Ploch.Data.GenericRepository.EFCore.Specification` is not published for Ploch.Data 4.0.1** (source only, [ploch-data#168](https://github.com/mrploch/ploch-data/issues/168)), so `GetAllBySpecificationAsync` / `GetBySpecificationAsync` are not available. Encapsulate reusable query logic with the repository arguments or a custom repository:
 
 ```csharp
 public static class ProfileQueries
@@ -357,27 +307,28 @@ var lists = unitOfWork.Repository<ICustomListsRepository, List, int>();
 | `DataUpdateConcurrencyException` (derives from `DataUpdateException`) | Optimistic concurrency violation in `CommitAsync()` | Retry or notify user |
 | `DataUpdateException` (derives from `DataAccessException`) | Any other save failure in `CommitAsync()` | Log and return error result |
 
-Catch `DataUpdateConcurrencyException` before `DataUpdateException`. Return a fixed public message: `ex.Message` and inner provider messages can reveal schema and constraint names, and `ToMinimalApiResult()` sends `Result` errors to the HTTP client. Handle a unique-key violation on its own and **do not log its exception**: SQL Server's duplicate-key message (2601/2627) and SQLite's quote the conflicting key value, which can be personal data. Log other save failures with the exception for diagnosis.
+Catch `DataUpdateConcurrencyException` before `DataUpdateException`. Return a fixed public message: `ToMinimalApiResult()` sends `Result` errors to the HTTP client. **Never log a save failure's exception or message**: SQL Server's duplicate-key (2601/2627), truncation (2628) and conversion (245) messages quote the offending value, which can be personal data (SQLite names only the table and column). Log the provider's exception type and error number instead.
 
 ```csharp
 try
 {
     await unitOfWork.CommitAsync(ct);
 }
-catch (DataUpdateConcurrencyException ex)
+catch (DataUpdateConcurrencyException)
 {
-    logger.LogWarning(ex, "[UpdateProfileUseCase] Profile {ProfileId} was changed by another user", profileId);
+    logger.LogWarning("[UpdateProfileUseCase] Profile {ProfileId} was changed by another user", profileId);
     return Result.Conflict("The profile was changed by someone else. Reload it and try again.");
 }
-catch (DataUpdateException ex) when (IsUniqueKeyViolation(ex))
+catch (DataUpdateException ex) when (IsUniqueKeyViolation(ex)) // see Upsert Pattern
 {
-    // IsUniqueKeyViolation: see Upsert Pattern. No exception object: the provider message quotes the key value.
     logger.LogWarning("[UpdateProfileUseCase] Profile {ProfileId} conflicts with an existing unique value", profileId);
     return Result.Conflict("Another profile already uses that value.");
 }
 catch (DataUpdateException ex)
 {
-    logger.LogError(ex, "[UpdateProfileUseCase] Failed to save profile {ProfileId}", profileId);
+    var cause = ex.GetBaseException();   // its message can quote column values: log only the type and number
+    logger.LogError("[UpdateProfileUseCase] Failed to save profile {ProfileId}: {Cause} {ErrorNumber}", profileId,
+        cause.GetType().Name, (cause as SqlException)?.Number ?? (cause as SqliteException)?.SqliteExtendedErrorCode);
     return Result.Error("The profile could not be saved.");
 }
 ```
@@ -386,30 +337,11 @@ catch (DataUpdateException ex)
 
 ### Integration Test Setup
 
-Do not hand-build a fixture with `UseInMemoryDatabase` and `new ReadWriteRepositoryAsync<TEntity, int>(DbContext)`: that constructor also requires an `IAuditEntityHandler`, and the EF Core in-memory provider hides relational behaviour. Derive integration tests from `GenericRepositoryDataIntegrationTest<TDbContext>` (package `Ploch.Data.GenericRepository.EFCore.IntegrationTesting`), which runs against in-memory SQLite with the real DI registrations, and follow the **integration-testing** rule and the `ploch-data-integration-testing` skill: seed with `DbContext`, act through `CreateUnitOfWork()`, assert through `CreateRootDbContext()`.
+Derive integration tests from `GenericRepositoryDataIntegrationTest<TDbContext>` (package `Ploch.Data.GenericRepository.EFCore.IntegrationTesting`: in-memory SQLite, real DI registrations) and follow the **integration-testing** rule. Do not hand-build a fixture with `UseInMemoryDatabase` and `new ReadWriteRepositoryAsync<...>(DbContext)`: the in-memory provider hides relational behaviour.
 
 ### Unit Testing with Mocks
 
-Mock the repository interface for unit testing use cases:
-
-```csharp
-[Fact]
-public async Task ExecuteAsync_should_return_all_profiles()
-{
-    var mockRepo = new Mock<IReadRepositoryAsync<SystemProfile, int>>();
-    mockRepo.Setup(r => r.GetAllAsync(It.IsAny<Expression<Func<SystemProfile, bool>>?>(),
-                                      It.IsAny<Func<IQueryable<SystemProfile>, IQueryable<SystemProfile>>?>(),
-                                      It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<SystemProfile> { new() { Name = "Test" } });
-
-    var useCase = new ListProfilesUseCase(mockRepo.Object);
-    var result = await useCase.ExecuteAsync(TestContext.Current.CancellationToken);
-
-    Assert.Single(result);
-}
-```
-
-### Testing with IUnitOfWork
+Mock the narrowest interface the use case takes. When mocking a repository method, pass `It.IsAny<...>()` for every optional parameter (`query`, `onDbSet`, `cancellationToken`): an expression tree cannot omit optional arguments.
 
 ```csharp
 [Fact]
@@ -464,23 +396,19 @@ public class DbStateStorage(IUnitOfWork unitOfWork) : IStateStorage
     {
         var repository = unitOfWork.Repository<KnownService, int>();
 
-        // The comparer must match the Name column's collation, because the database matched the rows with it.
-        // This example assumes SQL Server's default case-insensitive collation; use StringComparer.Ordinal for a
-        // case-sensitive column (SQLite's default BINARY). Otherwise the dictionary misses 'Worker' for 'worker'
-        // and inserts a duplicate. SQL Server '=' also ignores trailing spaces ('Worker ' equals 'Worker'), so
-        // the in-memory key trims them too (Key below). Trim only ' ': SQL Server pads with spaces, so 'Worker\t'
-        // is still a different name. SQLite compares trailing spaces, so drop the trim there.
+        // Compare names the way the database does, or the dictionary misses a row the query returned and the insert
+        // hits the unique index. OrdinalIgnoreCase matches a case-insensitive SQL Server collation only for ASCII
+        // names (collations are linguistic); SQL Server '=' ignores trailing spaces, so Key trims ' ' (spaces only).
+        // SQLite's default BINARY collation: Ordinal, no trim. Non-ASCII names: compare a normalised key column.
         var nameComparer = StringComparer.OrdinalIgnoreCase;
         static string Key(string name) => name.TrimEnd(' ');
 
-        // One entry per name, the last one winning, so the loop never stages two writes for the same row. An
-        // entity staged with AddAsync has no database-generated ID until CommitAsync, so UpdateAsync cannot be
-        // used on it.
+        // One entry per name (last wins), so the loop never stages two writes for one row: an entity staged
+        // with AddAsync has no generated ID until CommitAsync, so UpdateAsync cannot be used on it.
         var serviceList = services.GroupBy(s => Key(s.Name), nameComparer).Select(g => g.Last()).ToList();
         var names = serviceList.Select(s => s.Name).ToList();
 
-        // One query for all existing rows, not one FindFirstAsync round trip per service. Name has a unique index
-        // under that collation, so ToDictionary throwing on a duplicate key means the data is already inconsistent.
+        // One query for all existing rows. Name has a unique index, so a duplicate key here means bad data.
         var existingByName = (await repository.GetAllAsync(s => names.Contains(s.Name), cancellationToken: ct))
             .ToDictionary(s => Key(s.Name), nameComparer);
 
@@ -502,7 +430,7 @@ public class DbStateStorage(IUnitOfWork unitOfWork) : IStateStorage
 }
 ```
 
-This example is last-writer-wins and assumes one writer at a time. If saves can overlap, two callers inserting the same new name race on the unique index: retry a unique-key violation in a fresh unit of work as in [Upsert Pattern](#upsert-pattern). A concurrency token only catches an update based on a row read *before* another save committed: SQL Server generates one with `[Timestamp]` (`rowversion`), while SQLite does not, so there it is an application-managed `[ConcurrencyCheck]` property you change on every update. Neither orders snapshots: if an older snapshot must never replace a newer state, store the snapshot's own timestamp or sequence number on the row and skip the update when the stored value is newer.
+This example is last-writer-wins for one writer at a time. If saves can overlap, two inserts of the same new name race on the unique index: retry in a fresh unit of work from a new DI scope (`IServiceScopeFactory`), as in [Upsert Pattern](#upsert-pattern). A concurrency token catches an update based on a row read *before* another save committed: SQL Server generates one with `[Timestamp]`; on SQLite use an application-managed `[ConcurrencyCheck]` property changed on every update. Neither orders snapshots: if an older snapshot must never replace a newer state, store its timestamp or sequence number and skip the update when the stored one is newer.
 
 ## Quick Reference
 

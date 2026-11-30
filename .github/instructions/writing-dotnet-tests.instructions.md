@@ -7,7 +7,7 @@ applyTo: "**/*Tests/**/*.cs,**/*Tests.cs"
 
 # .NET Testing Standards
 
-Contains rules that should be used, when testing a .NET code.
+Rules for testing .NET code.
 
 ## Frameworks and Libraries
 
@@ -19,7 +19,7 @@ Contains rules that should be used, when testing a .NET code.
 ## Writing Tests
 
 - Try to test observable behaviour, not implementation details.
-- Try structure tests using the **Arrange, Act, Assert** pattern, where appropriate, unless it negatively affects readability and flow
+- Structure tests using the **Arrange, Act, Assert** pattern where appropriate, unless it negatively affects readability and flow
 - For unit tests, mock external dependencies.
 - Test both positive and negative cases.
 - For unit tests, test method names are snake case and follow the convention `<Member>_should_<expected_behaviour>[_when_<condition>]`, for example: `IsNullOrEmpty_should_return_false_when_string_has_content`
@@ -27,4 +27,4 @@ Contains rules that should be used, when testing a .NET code.
 - **Real names keep their casing.** A word that is a real name in the code (a type, member, enum value or parameter) is written exactly as it is declared. Every other word is lower case. For example: `Now_should_throw_ArgumentNullException_when_timeProvider_is_null`.
 - **A statement is plain words, not a name.** A condition or outcome described in words stays lower case, even when a member with a similar name exists: `_when_store_is_known`, not `_when_store_IsKnown`.
 - A class name for the unit tests should be `<TestedTypeName>Tests` - for example `StringExtensionsTests` if the tested method is in the `StringExtensions.cs` class.
-- A class name for integration tests should be `<TestedFeature>Tests`, for example `AuthenticationTests.cs`
+- A class name for integration tests should be `<TestedFeature>Tests`, for example `AuthenticationTests`

@@ -56,7 +56,7 @@ These rules apply regardless of casing, and they are where most real naming defe
 
 ### Names that collide
 
-The same shadowing trap that governs namespace segments applies to type names: do not name a type after a BCL type it will sit alongside. The namespace-segment list is in the `project-naming` rule.
+The same shadowing trap that governs namespace segments applies to type names: do not name a type after a BCL type it will sit alongside. The namespace-segment list is in [`project-naming.md`](./project-naming.instructions.md#names-that-collide).
 
 **Entity type names.** A `.Model` project is where BCL collisions bite hardest, because domain nouns and framework type names overlap. An entity must not be named `Task`, `File`, `Path`, `Type`, `Action`, `Event`, `Attribute`, `Delegate`, `Object`, `Stream`, `Timer`, `Comparer`, `Index`, `Range`, `Environment`, or `Version`.
 
