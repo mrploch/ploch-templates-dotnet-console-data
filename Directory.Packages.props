@@ -17,8 +17,8 @@
     <ItemGroup Label="Application">
         <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.12" />
         <PackageVersion Include="Ploch.Common" Version="4.0.47" />
-        <PackageVersion Include="Spectre.Console" Version="0.57.2" />
-        <PackageVersion Include="Spectre.Console.Cli" Version="0.57.2" />
+        <PackageVersion Include="Spectre.Console" Version="0.58.0" />
+        <PackageVersion Include="Spectre.Console.Cli" Version="0.58.0" />
     </ItemGroup>
 
     <ItemGroup Label="Data">
@@ -46,7 +46,7 @@
         <PackageVersion Include="FluentAssertions" Version="8.11.0" />
         <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
         <PackageVersion Include="Ploch.Data.GenericRepository.EFCore.IntegrationTesting" Version="4.0.1" />
-        <PackageVersion Include="Spectre.Console.Testing" Version="0.57.2" />
+        <PackageVersion Include="Spectre.Console.Testing" Version="0.58.0" />
         <PackageVersion Include="xunit.v3" Version="4.0.3" />
     </ItemGroup>
 
